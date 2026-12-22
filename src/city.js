@@ -198,6 +198,8 @@ function createStray() {
     peep() { api.place(1); mover.stand(LEDGE, Math.PI - .5); wear(mover.bones); out = true; },
     emerge() { if (out) { out = false; api.go(1); } },
     go(i) { spot = i; mover.face = facing(i); mover.leap(PERCHES[i].map(p => ({ to: V(...p) }))); },
+    // 왔던 발판을 거꾸로 밟고 내려와 창턱을 딛고 부엌 안으로 들어간다
+    home() { const way = PERCHES.slice(1).flat().slice(0, -1).reverse().map(p => ({ to: V(...p) })); spot = 1; mover.face = Math.PI; mover.leap([...way, { to: LEDGE }, { to: V(LEDGE.x - .1, LEDGE.y, -.6), span: [.5, .16] }]); },
     call(time) { called = time; },
     update(dt, time) {
       if (!root.visible) return; const awake = Math.min(1, Math.max(0, 1.6 - Math.abs(time - called - 1.2))), back = ((Math.PI - mover.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; manner.look = Math.max(-2.2, Math.min(2.2, back)) * awake + (1 - awake) * Math.sin(time * .4) * .25; manner.nod = spot === 5 && !awake ? .32 : 0; manner.bend = manner.look * .2; mover.excited = awake * .8; lids.visible = time % 3.7 > .14;
@@ -275,9 +277,9 @@ void main(){ vec3 d=normalize(vP-cameraPosition); float far_=length(vP-cameraPos
     for (let i = 0; i < 900; i++) { const l = (r() - .5) * 3, a = bell() * .30; star(.30 + l * .72 - a * .69, .50 + l * .69 + a * .72, flux(.011)); }
     starGeo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); starGeo.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3)); starGeo.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 2)); }
   const stars = new THREE.Points(starGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...shared, tall: { value: 800 } }, vertexShader: `attribute vec3 tone; attribute vec2 seed; uniform float time,clear,tall; uniform vec3 moon; varying vec3 c; varying float core;
-void main(){ float f=seed.x,near=sqrt(f); vec3 p=cameraPosition+position*120.-(cameraPosition-vec3(3.4,9.2,5.4))*near*1.5; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); float unit=tall/800.,want=(1.05+2.1*near)*unit,r=max(want,.85),halo=1.+5.5*smoothstep(.10,.6,f); gl_PointSize=r*2.6*halo; core=1.3*halo; float low=smoothstep(-.12,.30,position.y),flick=(.12+.38*(1.-low))*(.55*sin(time*(1.7+seed.y*4.)+seed.y*90.)+.45*sin(time*(3.1+seed.y*2.)+seed.y*31.)); float m=dot(position,moon);
- c=tone*mix(vec3(1.,.72,.55),vec3(1.),low)*(.10+3.4*pow(f,.72))*(want*want)/(r*r)*(1.+flick)*smoothstep(-.13,.10,position.y)*(1.-.9*smoothstep(.955,.993,m))*step(m,.9936)*clear*clear; }`,
-    fragmentShader: 'varying vec3 c; varying float core; void main(){ vec2 q=(gl_PointCoord*2.-1.)*core*1.55; float r2=dot(q,q),edge=smoothstep(1.,.35,length(gl_PointCoord*2.-1.)); gl_FragColor=vec4(c*(exp(-r2*1.15)+step(2.2,core)*.030/(.35+r2*.42))*edge,0.); }' })); stars.frustumCulled = false; stars.visible = false; stars.layers.set(3); scene.add(stars); camera.layers.enable(3);
+void main(){ float f=seed.x,near=sqrt(f); vec3 p=cameraPosition+position*120.-(cameraPosition-vec3(3.4,9.2,5.4))*near*1.5; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); float unit=tall/800.,want=(1.3+2.5*near)*unit,r=max(want,.85),halo=1.+5.5*smoothstep(.10,.6,f); gl_PointSize=r*2.6*halo; core=1.3*halo; float low=smoothstep(-.12,.30,position.y),flick=(.12+.38*(1.-low))*(.55*sin(time*(1.7+seed.y*4.)+seed.y*90.)+.45*sin(time*(3.1+seed.y*2.)+seed.y*31.)); float m=dot(position,moon);
+ c=tone*mix(vec3(1.,.72,.55),vec3(1.),low)*(.27+6.2*pow(f,.72))*(want*want)/(r*r)*(1.+flick)*smoothstep(-.13,.10,position.y)*(1.-.9*smoothstep(.955,.993,m))*step(m,.9936)*clear*clear; }`,
+    fragmentShader: 'varying vec3 c; varying float core; void main(){ vec2 q=(gl_PointCoord*2.-1.)*core*1.55; float r2=dot(q,q),edge=smoothstep(1.,.35,length(gl_PointCoord*2.-1.)); gl_FragColor=vec4(c*(exp(-r2*1.15)+step(2.2,core)*.055/(.35+r2*.42))*edge,0.); }' })); stars.frustumCulled = false; stars.visible = false; stars.layers.set(3); scene.add(stars); camera.layers.enable(3);
 
   /* ---------- 하늘, 안개, 빛기둥 ---------- */
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);

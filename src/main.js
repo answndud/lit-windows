@@ -1,4 +1,5 @@
 // 진행을 맡는다: 시작 → 불이 하나씩 켜지며 물러남 → 전경 → 창문 안으로 → 다시 전경.
+import { drawClock, showClock } from './clock.js';
 import { V, weather, aimCamera, camera, canvas, clock, currentScale, dim, freeze, present, blend, renderer, resize, tune } from './stage.js';
 import { WINDOWS, createCity } from './city.js';
 import { createMixer } from './mixer.js';
@@ -67,30 +68,40 @@ sound.onThunder = () => { if (phase === 'overview') city.strike(clock.value); };
 let pour = 1, wind = 0;
 function blow(ease) {
   const at = id => { const l = LAYERS.find(x => x.id === id); return l.on ? l.volume : 0; }, gust = .82 + .18 * Math.sin(clock.value * .37) + .16 * Math.sin(clock.value * .9 + 1.3);
-  pour += ((sound.on ? .25 + at('rain') * 1.1 : 1) - pour) * ease(1.2); wind += ((sound.on ? at('wind') : 0) - wind) * ease(.9);
+  pour += ((sound.on ? .25 + at('rain') * (1.9 - .8 * at('rain')) : 1) - pour) * ease(1.2); wind += ((sound.on ? at('wind') : 0) - wind) * ease(.9);
   weather.pour.value = pour; weather.wind.value = wind * gust;
 }
 
-/* ---------- 고양이: 0 부엌에 있음, 1~5 바깥 자리, 6 옥상의 끝 장면 ---------- */
-const { stray } = city, follow = document.createElement('button'), HOLD = 46, OVER = 58, CLIMB = 7; let step = 0, gaze = 0, ending = -1, lit = new Set(), hint = 0;
+/* ---------- 고양이: 0 부엌에 있음, 1~5 바깥 자리, 6 옥상의 끝 장면, 7 집으로 돌아가는 길 ---------- */
+const { stray } = city, follow = document.createElement('button'), HOLD = 46, CLIMB = 7; let step = 0, gaze = 0, ending = -1, lit = new Set(), hint = 0, before = null;
 follow.type = 'button'; follow.textContent = '고양이 따라가기'; follow.hidden = true; follow.addEventListener('click', chase); $('windows').append(follow);
 const meow = (gain = .03) => { sound.tone(560, { type: 'triangle', gain, attack: .07, decay: .16, to: 820 }); sound.tone(820, { type: 'triangle', gain: gain * .9, attack: .04, decay: .3, to: 470, delay: .2 }); };
 const COMPANY = [null, null, 'piano', 'space', 'desk', 'attic']; // 고양이가 앉으면 불이 켜지는 창문
 stray.onLand = last => { sound.puff(260, { gain: .1, decay: .12, q: .8 }); if (last && COMPANY[step] && !lights[COMPANY[step]].on) light(COMPANY[step], true); };
-function moveCat(to) { step = to; gaze = 0; follow.hidden = step < 1 || step > 5; hint = 0; $('say').textContent = ['고양이가 부엌으로 돌아왔습니다', '고양이가 창밖 실외기 위로 나갔습니다', '고양이가 발코니로 옮겨 갔습니다', '고양이가 우주 방 창턱으로 옮겨 갔습니다', '고양이가 위층 실외기로 옮겨 갔습니다', '고양이가 옥탑 지붕에 올라 달을 봅니다', '온 동네에 불이 켜집니다'][step]; }
-function catAt(x, y) { if (step < 1 || step > 5) return false; corner.copy(stray.root.position); corner.y += .3; corner.project(camera); return Math.hypot((corner.x + 1) / 2 * innerWidth - x, (1 - corner.y) / 2 * innerHeight - y) < Math.max(26, innerHeight * (climb > .5 ? .075 : .035)); }
-function chase() { if (phase !== 'overview' || step < 1 || step > 5 || stray.busy) return; if (step === 5) return finish(); moveCat(step + 1); stray.go(step); meow(.018); wake(); }
-function finish() { moveCat(6); ending = 0; lit.clear(); meow(.035); stray.call(clock.value); wake(); }
+function moveCat(to) { step = to; gaze = 0; follow.hidden = step < 1 || step > 6; follow.textContent = step < 5 ? '고양이 따라가기' : '돌아가기'; hint = 0; $('say').textContent = ['고양이가 부엌으로 돌아왔습니다', '고양이가 창밖 실외기 위로 나갔습니다', '고양이가 발코니로 옮겨 갔습니다', '고양이가 우주 방 창턱으로 옮겨 갔습니다', '고양이가 위층 실외기로 옮겨 갔습니다', '고양이가 옥탑 지붕에 올라 달을 봅니다', '온 동네에 불이 켜집니다', '고양이가 집으로 돌아갑니다'][step]; }
+function catAt(x, y) { if (step < 1 || step > 6) return false; corner.copy(stray.root.position); corner.y += .3; corner.project(camera); return Math.hypot((corner.x + 1) / 2 * innerWidth - x, (1 - corner.y) / 2 * innerHeight - y) < Math.max(26, innerHeight * (climb > .5 ? .075 : .035)); }
+function chase() { if (phase !== 'overview' || step < 1 || step > 6 || stray.busy) return; if (step > 4) return descend(); moveCat(step + 1); stray.go(step); meow(.018); wake(); }
+function finish() { moveCat(6); before = WINDOWS.map(w => lights[w.id].on); ending = 0; lit.clear(); meow(.035); stray.call(clock.value); wake(); }
+// 옥상에서 내려온다: 시점이 천천히 내려오는 동안 고양이는 왔던 길로 돌아가고, 번졌던 불빛은 하나씩 전으로 돌아간다
+function descend() {
+  if (phase !== 'overview' || step < 5 || step > 6 || stray.busy || climb < .3) return; const focused = document.activeElement === follow; moveCat(7); ending = -1; if (focused) buttons.get('kitchen').focus({ preventScroll: true });
+  stray.home(); meow(.02); [494, 392, 330, 262, 196].forEach((n, i) => sound.tone(n, { gain: .012, attack: 1.8, decay: 5, delay: i * .7 }));
+  if (before) WINDOWS.filter((w, i) => lights[w.id].on !== before[i]).forEach((w, i) => setTimeout(on => light(w.id, on, true), 1800 + i * 650, before[WINDOWS.indexOf(w)])); before = null; wake();
+}
 const CHORD = [262, 330, 392, 494, 587, 659, 784, 880, 988, 1175, 1319, 1568];
 function runStory(dt) {
   if (step > 0 && step < 6 && phase === 'overview' && !stay.on && (hint += dt) > 11) { hint = 0; stray.call(clock.value); meow(.012); } // 한동안 못 찾으면 살짝 운다
-  const { wave, waveOn, clear, waveP } = city.shared, up = step === 5 && !stray.busy || step === 6 && ending < HOLD, was = climb;
+  const { wave, waveOn, clear, waveP } = city.shared, up = step === 5 && !stray.busy || step === 6, was = climb;
   climb = Math.min(1, Math.max(0, climb + (up ? dt / CLIMB : -dt / 10))); clear.value = smooth(Math.min(1, climb * 1.25)); if (up && !was) [131, 196, 262, 330, 392, 494].forEach((n, i) => sound.tone(n, { gain: .016, attack: 2.6, decay: 8, delay: i * .5 }));
   if (step === 5 && climb === 1 && phase === 'overview' && !stay.on && (gaze += dt) > 9) finish(); // 잠시 하늘을 보고 나면 저절로 이어진다
-  if (ending < 0) return; ending += dt; const t = ending, back = Math.min(1, Math.max(0, (t - HOLD) / (OVER - HOLD)));
-  wave.value = Math.max(0, t - 1) * 1.6 + Math.max(0, t - 1) ** 2 * 1.15; waveOn.value = 1 - back;
-  for (const w of WINDOWS) if (!lit.has(w.id) && Math.hypot(w.x - waveP.value.x, w.y - waveP.value.y) < wave.value) { sound.tone(CHORD[lit.size % 12], { gain: .03, attack: .03, decay: 2.6 }); sound.tone(CHORD[lit.size % 12] / 2, { type: 'triangle', gain: .012, attack: .05, decay: 3 }); lit.add(w.id); if (t < HOLD) light(w.id, true, true); }
-  if (t >= OVER) { ending = -1; climb = waveOn.value = clear.value = wave.value = 0; moveCat(0); stray.place(0); city.seat(true); closeup?.peek('kitchen')?.comeHome(); }
+  if (step === 7) {
+    waveOn.value = Math.max(0, waveOn.value - dt / 7);
+    if (!climb && !stray.busy && phase === 'overview') { waveOn.value = wave.value = 0; moveCat(0); stray.place(0); city.seat(true); closeup?.peek('kitchen')?.comeHome(); }
+  }
+  if (ending < 0) return; ending += dt; const t = ending;
+  wave.value = Math.max(0, t - 1) * 1.6 + Math.max(0, t - 1) ** 2 * 1.15; waveOn.value = 1;
+  for (const w of WINDOWS) if (!lit.has(w.id) && Math.hypot(w.x - waveP.value.x, w.y - waveP.value.y) < wave.value) { sound.tone(CHORD[lit.size % 12], { gain: .03, attack: .03, decay: 2.6 }); sound.tone(CHORD[lit.size % 12] / 2, { type: 'triangle', gain: .012, attack: .05, decay: 3 }); lit.add(w.id); light(w.id, true, true); }
+  if (t >= HOLD) descend();
 }
 
 /* ---------- 시작 ---------- */
@@ -132,7 +143,7 @@ function arrive() {
   } else { phase = 'overview'; near = 0; $('windows').hidden = false; buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false }); heat(null); if (step === 1) { stray.emerge(); meow(.025); } }
   sync();
 }
-function goBack() { if (stay.on) return stay.stop(); if (phase !== 'room') return; if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); sync(); } }
+function goBack() { if (stay.on) return stay.stop(); if (phase === 'overview') return descend(); if (phase !== 'room') return; if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); sync(); } }
 addEventListener('hashchange', sync); $('exit').addEventListener('click', goBack); addEventListener('keydown', e => { if (e.key === 'Escape') goBack(); wake(); });
 
 /* ---------- 손과 시선 ---------- */
@@ -154,6 +165,7 @@ const label = createMixer(sound, $('sound'), $('mixer'));
 /* ---------- 틀어 두기 ---------- */
 const CLOCKWORK = WINDOWS.filter(w => w.id !== 'stairs').sort((a, b) => a.y - b.y || a.x - b.x); let kept = null; // 집중하는 동안 아래층부터 하나씩 켜진다
 const stay = createStay(sound, $('stay'), $('staying'), $('clock'), {
+  face: drawClock,
   start() { if (phase === 'waking') settle(); kept = Object.fromEntries(WINDOWS.map(w => [w.id, lights[w.id].on])); look.tx = look.ty = 0; heat(null); awaken(); wake(); },
   progress(k, focus) { if (focus === null) dim.value = 1 - k * .8; else if (focus) CLOCKWORK.forEach((w, i) => { const on = k >= i / CLOCKWORK.length; if (lights[w.id].on !== on) { light(w.id, on, true); wake(); } }); if (k > 0 && focus === null) wake(); },
   turn(focus) { if (!focus) for (const w of CLOCKWORK) if (!lights[w.id].on) light(w.id, true, true); $('say').textContent = focus ? '집중 시간입니다' : '쉬는 시간입니다'; wake(); },
@@ -176,14 +188,14 @@ function frame(now) {
   look.x += (look.tx - look.x) * ease(3); look.y += (look.ty - look.y) * ease(3); near += (nearTo - near) * ease(3);
   if (phase !== 'start' && intro < 1) { intro = Math.min(1, intro + dt / (phase === 'waking' ? 7.6 : 1.6)); if (intro === 1 && phase === 'waking') settle(); }
   const moving = phase === 'moving' && closeup?.room; if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.8));
-  drift = Math.min(1, Math.max(0, drift + (stay.on ? dt / 9 : -dt / 2))); runStory(dt); blow(ease);
+  showClock(stay.on, dt); drift = Math.min(1, Math.max(0, drift + (stay.on ? dt / 9 : -dt / 2))); runStory(dt); blow(ease);
   placeCamera(time); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
   if (inside) closeup.render(dt, time); else city.render(dt, time, target);
   present(); if (moving && trip === tripTo) arrive();
 }
 
 resize(); dim.value = 1; placeCamera(clock.value); await city.prepare(); wake();
-if (location.search.includes('perf')) window.app = { stay, moveCat, city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, chase, story: () => ({ step, ending }), skip(s) { ending = s; }, summit() { moveCat(5); stray.place(5); city.seat(false); climb = .999; }, jump() { settle(); intro = 1; } };
+if (location.search.includes('perf')) window.app = { stay, moveCat, city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, chase, finish, story: () => ({ step, ending }), skip(s) { ending = s; }, summit() { moveCat(5); stray.place(5); city.seat(false); climb = .999; }, jump() { settle(); intro = 1; } };
 requestAnimationFrame(() => requestAnimationFrame(() => {
   canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); wake(); if (window.app) app.loaded = true; }, 900);
 }));

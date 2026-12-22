@@ -1,9 +1,10 @@
 // 소리: 비, 장작, 바람은 녹음을 겹쳐 이어 끝없이 흐르게 하고, 천둥은 가끔 한 번씩 친다. 켜기 전에는 아무것도 내려받지 않는다.
+// gain은 손잡이가 모두 가운데일 때 네 소리가 비슷한 크기로 들리게 맞춘 값이다
 export const LAYERS = [
-  { id: 'rain', name: '비', volume: .7, on: true, gain: 2.2, files: ['rain-1', 'rain-2'], outside: true },
-  { id: 'fire', name: '장작', volume: .5, on: false, gain: 4, files: ['fire'] },
+  { id: 'rain', name: '비', volume: .5, on: true, gain: 2.2, files: ['rain-1', 'rain-2'], outside: true },
+  { id: 'fire', name: '장작', volume: .5, on: false, gain: 4.4, files: ['fire'] },
   { id: 'thunder', name: '천둥', volume: .5, on: false, gain: 2.2, files: ['thunder-1', 'thunder-2', 'thunder-3'], outside: true, once: true },
-  { id: 'wind', name: '바람', volume: .4, on: false, gain: 2.6, files: ['wind-1', 'wind-2'], outside: true },
+  { id: 'wind', name: '바람', volume: .5, on: false, gain: 2.8, files: ['wind-1', 'wind-2'], outside: true },
 ];
 const FADE = 5, between = (a, b) => a + Math.random() * (b - a);
 const RISE = Float32Array.from({ length: 65 }, (_, i) => Math.sin(i / 64 * Math.PI / 2)), FALL = RISE.slice().reverse();

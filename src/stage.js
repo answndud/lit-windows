@@ -27,10 +27,12 @@ export const rtImage = target(mips), rtGhost = target(mips), rtBloom = target({}
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), quadScene = new THREE.Scene().add(quad), flat = new THREE.Camera(); quad.frustumCulled = false;
 export function pass(material, to) { quad.material = material; renderer.setRenderTarget(to); renderer.render(quadScene, flat); }
 
+// 가운데 시계의 글자 그림과 진하기
+export const clockFace = { map: { value: null }, on: { value: 0 } };
 const texel = { value: new THREE.Vector2() }, image = { value: rtImage.texture };
 const finalMat = new THREE.ShaderMaterial({
-  depthTest: false, depthWrite: false, uniforms: { t: image, texel, tBloom: { value: rtBloom.texture }, tGhost: { value: rtGhost.texture }, ghost: { value: 0 }, cross_: { value: 0 }, hole: { value: new THREE.Vector2() }, ghostVP: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, time: clock, aspect: { value: 1 }, dim: { value: 1 } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D t,tBloom,tGhost; uniform float time,aspect,ghost,dim,cross_; uniform vec2 hole; uniform vec2 texel; uniform mat4 ghostVP,inv; uniform vec3 eye;
+  depthTest: false, depthWrite: false, uniforms: { t: image, texel, tBloom: { value: rtBloom.texture }, tGhost: { value: rtGhost.texture }, ghost: { value: 0 }, cross_: { value: 0 }, hole: { value: new THREE.Vector2() }, ghostVP: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, time: clock, aspect: { value: 1 }, dim: { value: 1 }, tClock: clockFace.map, clockOn: clockFace.on }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D t,tBloom,tGhost,tClock; uniform float time,aspect,ghost,dim,cross_,clockOn; uniform vec2 hole; uniform vec2 texel; uniform mat4 ghostVP,inv; uniform vec3 eye;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){ vec2 d=vUv-.5; vec3 c=textureLod(t,vUv,0.).rgb; vec3 E=textureLod(t,vUv+vec2(texel.x,0.),0.).rgb,W=textureLod(t,vUv-vec2(texel.x,0.),0.).rgb,N=textureLod(t,vUv+vec2(0.,texel.y),0.).rgb,S=textureLod(t,vUv-vec2(0.,texel.y),0.).rgb;
  vec3 L=vec3(.3,.59,.11); vec4 l=sqrt(vec4(dot(E,L),dot(W,L),dot(N,L),dot(S,L))); float m=sqrt(dot(c,L)),hi=max(m,max(max(l.x,l.y),max(l.z,l.w))),low=min(m,min(min(l.x,l.y),min(l.z,l.w)));
@@ -39,6 +41,8 @@ void main(){ vec2 d=vUv-.5; vec3 c=textureLod(t,vUv,0.).rgb; vec3 E=textureLod(t
  if(ghost>.5){ vec4 f=inv*vec4(vUv*2.-1.,1.,1.); vec3 dir=f.xyz/f.w-eye,h=eye-dir*eye.z/dir.z; vec2 o=h.xy-hole; if(abs(o.x)<.92&&abs(o.y)<.62) h=eye-dir*(eye.z+.9)/dir.z; vec4 q=ghostVP*vec4(h,1.); vec2 g=q.xy/q.w*.5+.5; const float soft=.03; vec2 e=smoothstep(vec2(0.),vec2(soft),g)*smoothstep(vec2(0.),vec2(soft),1.-g);
   float r=min(1.,length(o/vec2(3.,2.2))),fine=smoothstep(r*.45,r*.45+.55,cross_),tone=smoothstep(0.,1.,cross_); vec2 k=vec2(fine,tone); k=(1.-k)*e.x*e.y;
   vec3 A=textureLod(tGhost,g,0.).rgb,lowA=textureLod(tGhost,g,5.).rgb+.004,lowB=textureLod(t,vUv,5.).rgb+.004; c=exp(mix(log(lowB),log(lowA),k.y))*mix(min(c/lowB,vec3(12.)),min(A/lowA,vec3(12.)),k.x); }
+ // 시계: 넓은 밝기만 회색으로 옮기고 벽돌결, 빗줄기, 창틀 같은 잔무늬는 그대로 남긴다
+ if(clockOn>.001){ vec2 q=d*vec2(aspect,1.)/min(.86*aspect,.62)*vec2(1.,3.2)+.5; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ float ink=texture2D(tClock,q).r,shade=textureLod(tClock,q,5.).r; vec3 low=textureLod(t,vUv,4.).rgb+.003,fine=clamp(c/low,.35,2.2); float l=dot(low,L); vec3 grey=vec3(.30,.31,.33)*(.62+.38*smoothstep(0.,.35,l))*mix(vec3(1.),fine,.55); c*=1.-.42*shade*clockOn*smoothstep(.03,.4,l); c=mix(c,grey,ink*.62*clockOn); } }
  c*=1.48*dim;
  d.x*=mix(1.,aspect,.4); c*=1.-smoothstep(.25,1.05,length(d))*.72; c=aces(c); c=mix(c,c*vec3(.94,.99,1.08),1.-smoothstep(0.,.4,dot(c,vec3(.33)))); c=pow(c,vec3(1./2.2));
  float g=fract(sin(dot(gl_FragCoord.xy+fract(time)*91.,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.028; gl_FragColor=vec4(c,1.);}` });

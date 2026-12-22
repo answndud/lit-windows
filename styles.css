@@ -33,8 +33,7 @@ nav { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max
 .choices { display: flex; gap: 6px; margin: 0 0 6px 8px; }
 .choices button { flex: 1; padding: 0 4px; background: #20242f; white-space: nowrap; }
 .choices button:hover { background: #2d3342; }
-/* 틀어 두는 동안: 시간만 옅게 남기고 단추는 손을 댈 때만 나타난다 */
-#clock { position: fixed; left: max(20px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px #000; opacity: .72; pointer-events: none; }
+/* 틀어 두는 동안: 시계는 화면 그림에 섞고 단추는 손을 댈 때만 나타난다 */
 .stay #exit, .stay #zoom, .stay .keys { display: none; }
 .quiet nav, .quiet .panel { opacity: 0; }
 .quiet nav button:not(:focus-visible) { pointer-events: none; }
