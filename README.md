@@ -35,7 +35,7 @@ npm test -- laundry music         # 고른 것만 (tests/parts의 파일 이름)
 | `src/kitchen.js` `src/greenhouse.js` `src/laundry.js` | 들어갈 수 있는 방 |
 | `src/cat3d.js` `src/catrig.js` | 고양이의 털과 뼈대 |
 | `src/sound.js` `src/music.js` `src/mixer.js` | 녹음 재생, 빨래방 음악, 소리 조합판 |
-| `src/stay.js` `src/clock.js` | 틀어 두기와 시계 |
+| `src/stay.js` `src/clock.js` | 머무르기와 시계 |
 | `src/marks.js` | 들어갈 수 있는 창문과 고양이의 모서리 표시 |
 | `src/bag.js` `src/surfaces.js` `src/ivy.js` | 모양을 합치는 도구, 재질, 담쟁이 |
 

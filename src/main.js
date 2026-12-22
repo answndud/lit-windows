@@ -86,7 +86,7 @@ function frameUp(time) {
     far.p.x += k * Math.sin(t * 0.83 + 0.4) * 2.4;
     far.p.y += k * Math.sin(t * 0.61) * 0.5;
     far.p.z *= 1 - zoom;
-  } // 틀어 두는 동안 천천히 둘러본다
+  } // 머무르는 동안 천천히 둘러본다
   // 시작 화면: 전경보다 한 걸음 가까이에서 건물 전체를 본다. 제목 자리는 가로 화면이면 오른쪽, 세로 화면이면 아래에 비워 둔다
   start.p.set(far.p.x + (tall ? 0 : 2), far.p.y - 0.4, far.p.z * 0.92);
   start.t.set(far.t.x + (tall ? 0 : 4.6), far.t.y - (tall ? 3 : 0.2), 0);
@@ -466,7 +466,7 @@ function loadCloseup() {
     }));
 }
 async function sync() {
-  if (stay.on && wanted() !== (phase === 'room' ? spot : null)) stay.stop(); // 틀어 두던 중에 뒤로 가기를 누른 경우
+  if (stay.on && wanted() !== (phase === 'room' ? spot : null)) stay.stop(); // 머무르던 중에 뒤로 가기를 누른 경우
   const want = wanted();
   if (want && (phase === 'start' || phase === 'waking' || phase === 'overview')) {
     if (phase !== 'overview') {
@@ -656,7 +656,7 @@ sound.onFail = l => {
   label();
   if (l) notice(`${l.name} 소리를 불러오지 못했습니다. 소리 조절에서 이름을 누르면 다시 받습니다.`);
 };
-/* ---------- 틀어 두기 ---------- */
+/* ---------- 머무르기 ---------- */
 const CLOCKWORK = WINDOWS.filter(w => w.id !== 'stairs').sort((a, b) => a.y - b.y || a.x - b.x);
 let kept = null; // 집중하는 동안 아래층부터 하나씩 켜진다
 const stay = createStay(sound, $('stay'), $('staying'), $('clock'), {
@@ -735,7 +735,7 @@ function wake() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (stay.on && now - last < 30) return; // 오래 틀어 둘 때는 1초에 30장만 그려 기기를 식힌다
+  if (stay.on && now - last < 30) return; // 오래 머무를 때는 1초에 30장만 그려 기기를 식힌다
   if (!stay.on && phase !== 'moving' && phase !== 'loading') tune(now - last);
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;

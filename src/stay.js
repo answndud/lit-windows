@@ -1,4 +1,4 @@
-// 틀어 두기: 단추를 감추고 천천히 둘러본다. 정한 시각에 서서히 꺼지거나, 집중과 휴식을 번갈아 알려 준다.
+// 머무르기: 단추를 감추고 천천히 둘러본다. 정한 시각에 서서히 꺼지거나, 집중과 휴식을 번갈아 알려 준다.
 import { popover } from './mixer.js';
 
 const MINUTE = 60000,
@@ -50,7 +50,7 @@ export function createStay(sound, opener, panel, clockFace, hooks) {
     return g;
   };
   panel.append(
-    group('배경으로 틀어 두기', TIMES, ([, m]) => ({ sleep: m })),
+    group('머무를 시간', TIMES, ([, m]) => ({ sleep: m })),
     group('집중 · 휴식 번갈아', STUDY, ([, f, r]) => ({ focus: f, rest: r })),
   );
   const show = popover(opener, panel, () => {
@@ -114,7 +114,7 @@ export function createStay(sound, opener, panel, clockFace, hooks) {
     fading = false;
     sound.stay = false;
     clockFace.hidden = true;
-    opener.textContent = '틀어 두기';
+    opener.textContent = '머무르기';
     opener.setAttribute('aria-expanded', 'false');
     document.body.classList.remove('stay', 'quiet');
     wakeLock?.release();

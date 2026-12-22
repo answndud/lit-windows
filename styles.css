@@ -346,7 +346,7 @@ nav {
   background: #231d1a;
   white-space: nowrap;
 }
-/* 틀어 두는 동안: 시계는 화면 그림에 섞고 단추는 손을 댈 때만 나타난다 */
+/* 머무르는 동안: 시계는 화면 그림에 섞고 단추는 손을 댈 때만 나타난다 */
 .stay #exit,
 .stay #zoom,
 .stay .keys,
