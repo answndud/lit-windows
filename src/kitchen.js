@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { fbm } from './surfaces.js';
 import { createCat } from './cat3d.js';
 import { V, clock } from './stage.js';
-import { WIN, add, box, lathe, phy, rnd, rod, roomMaterials, std, tube } from './window.js';
+import { WIN, add, box, fuse, lathe, phy, rnd, rod, roomMaterials, std, tube } from './window.js';
 
 const M = roomMaterials(), inside_ = new THREE.Scene();
 const room = new THREE.Group(); room.position.set(0, -.12, 0); inside_.add(room);
@@ -57,6 +57,7 @@ const dusk = new THREE.PointLight('#ffc08a', .32, 1.6, 1.5); dusk.position.set(.
 const puffs = []; { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const r = Math.hypot(x - 64, y - 64) / 64, a = Math.max(0, 1 - r) ** 1.6 * Math.max(0, fbm(x / 128, y / 128, 4, 5, 21) * 2.1 - .55), i = (y * 128 + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; d.data[i + 3] = a * 255; } g.putImageData(d, 0, 0); const map = new THREE.CanvasTexture(c);
   for (let i = 0; i < 16; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: new THREE.Color(1.5, 1.05, .68), transparent: true, depthWrite: false })); s.userData = { phase: i / 16, turn: rnd() * 6, side: rnd() - .5 }; stove.add(s); puffs.push(s); } }
 
+fuse(inside_, [cat, ...flames, ...puffs]);
 const NOTES = [392, 440, 523, 587, 659, 784], SONG = [2, 4, 5, 4, 2, 1, 2, null, 0, 1, 2, 4, 3, 1, null, null];
 const state = { lamp: true, fire: true, radio: false, stare: 0 };
 let lampLevel = 1, fireLevel = 1, headTurn = 0, run = 0;

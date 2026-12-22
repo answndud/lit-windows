@@ -76,6 +76,25 @@ export const lathe = (points, material, x, y, z, parent) => add(new THREE.LatheG
 export const rod = (a, b, r, material, parent) => { const m = add(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 16), material, 0, 0, 0, parent); m.position.lerpVectors(a, b, .5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); return m; };
 export const tube = (points, r, material, parent, steps = 40, sides = 7) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), steps, r, sides), material, 0, 0, 0, parent);
 
+// 움직이지 않는 물건을 재질마다 한 덩어리로 합쳐 그리기 명령을 줄인다. keep에 든 것과 그 자식은 그대로 둔다.
+export function fuse(root, keep = []) {
+  root.updateMatrixWorld(true); const piles = new Map(), back = root.matrixWorld.clone().invert(), N = new THREE.Matrix3(), v = V(0, 0, 0);
+  (function gather(o) {
+    if (keep.includes(o)) return; o.children.forEach(gather); if (!o.isMesh || o.isInstancedMesh || o.geometry.isInstancedBufferGeometry || o.matrixWorld.determinant() < 0) return;
+    const key = [o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder].join(); if (!piles.has(key)) piles.set(key, []); piles.get(key).push(o);
+  })(root);
+  for (const pile of piles.values()) {
+    if (pile.length < 2) continue; const position = [], normal = [], uv = [], index = []; let base = 0;
+    for (const o of pile) {
+      const M = back.clone().multiply(o.matrixWorld), { attributes: a, index: list } = o.geometry, n = a.position.count; N.getNormalMatrix(M);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(M); position.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(N).normalize(); normal.push(v.x, v.y, v.z); uv.push(a.uv ? a.uv.getX(i) : 0, a.uv ? a.uv.getY(i) : 0); }
+      for (let i = 0, m = list ? list.count : n; i < m; i++) index.push(base + (list ? list.getX(i) : i)); base += n; o.removeFromParent(); o.geometry.dispose();
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+    const m = new THREE.Mesh(g, pile[0].material); m.castShadow = pile[0].castShadow; m.receiveShadow = pile[0].receiveShadow; m.renderOrder = pile[0].renderOrder; root.add(m);
+  }
+}
+
 /* ---------- 바깥벽: 벽돌 한 장씩 ---------- */
 // 뒷면과 밑동은 보이지 않으므로 앞면, 비스듬한 모서리, 옆면만 만든다 (한 장에 삼각형 26개)
 function brickGeometry(L, H, D, b) {
@@ -149,6 +168,7 @@ const splash = new THREE.Mesh(splashGeo, new THREE.ShaderMaterial({ transparent:
   fragmentShader: `varying vec2 q; varying float age, id; float h(float n){ return fract(sin(n) * 43758.5); } void main(){ float a = 0., t = age * 2.4; for (int i = 0; i < 5; i++) { float f = float(i), vx = (h(id + f) - .5) * .9, vy = .55 + h(id + f * 3.1) * .75; vec2 p = vec2(vx * t, -.48 + vy * t - 1.15 * t * t); a += smoothstep(.034, .012, length((q - p) * vec2(1.2, 1.))) * step(-.5, p.y); } vec2 e = vec2(q.x, (q.y + .47) * 5.); float ring = smoothstep(.05, .0, abs(length(e) - age * .42)) * (1. - age); gl_FragColor = vec4(vec3(1., .72, .45) * (a * .9 + ring * .3) * step(t, 2.), 1.); }` }));
 splash.frustumCulled = false; scene.add(splash);
 createPlants(trims.kitchen, clock, rnd, WIN.h / 2 + .26);
+fuse(trims.kitchen); fuse(trims.plants); fuse(scene, [trims.kitchen, trims.plants, rain, splash]);
 
 /* ---------- 유리: 장면을 먼저 그린 뒤 물방울로 굴절시킨다 ---------- */
 const mask = document.createElement('canvas'); mask.width = 768; mask.height = 512; const mg = mask.getContext('2d'); mg.fillStyle = '#fff'; mg.fillRect(0, 0, 768, 512); const maskTex = new THREE.CanvasTexture(mask);

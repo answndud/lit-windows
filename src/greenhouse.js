@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { fbm, noise, surface } from './surfaces.js';
 import { V, breathe, clock, random } from './stage.js';
-import { WIN, add, box, lathe, rod, roomMaterials, std, tube } from './window.js';
+import { WIN, add, box, fuse, lathe, rod, roomMaterials, std, tube } from './window.js';
 
 const M = roomMaterials(), scene = new THREE.Scene(), rnd = random(77), BACK = -3.1, HW = 1.75, FLOOR = -1.45, TOP = 1.38;
 const TAU = Math.PI * 2, glow = { time: clock, dark: { value: 0 }, touchAt: { value: V(0, 0, 0) }, touchTime: { value: -99 }, thirst: { value: 0 } };
@@ -118,6 +118,7 @@ const burst = { value: -99 }, spores = new THREE.Mesh(seeds, new THREE.ShaderMat
   float life = sin(fract(t * .35 + seed.z) * 3.1416), on = max(life * (.5 + .5 * sin(time * (1. + seed.x * 2.) + seed.y * 30.)) * dark, b * smoothstep(0., .4, s) * (.3 + .7 * dark)); c = mix(vec3(.3, 1., .72), vec3(1., .8, .35), step(.72, seed.x)) * on * 2.6; vec4 v = viewMatrix * vec4(p, 1.); v.xy += position.xy * (.018 + seed.w * .024); gl_Position = projectionMatrix * v; }`, fragmentShader: 'varying vec2 q; varying vec3 c; void main(){ float r = length(q); gl_FragColor = vec4(c * (smoothstep(.28, .0, r) + .16 * smoothstep(1., .0, r)), 1.); }' })); spores.frustumCulled = false; scene.add(spores);
 const waterMat = std({ color: '#dff4ff', roughness: .05, transparent: true, opacity: .75 }), drops = Array.from({ length: 22 }, (_, i) => { const m = add(new THREE.SphereGeometry(.0042, 8, 6), waterMat, 0, 0, 0, scene); m.scale.y = 1.9; m.castShadow = m.visible = false; m.userData.phase = i / 22; return m; });
 
+fuse(scene, [can, bloom, spores, ...drops]);
 const state = { lamp: true, bloom: 0, pour: -99 }; let lampLevel = 1, open = 0, dark = 0;
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, SCALE = [523, 587, 659, 784, 880, 1047], tint = V(1, .7, .72), warm = V(1, .7, .72), night = V(.1, .9, .7), hit = V(0, 0, 0), deep = new THREE.Plane(V(0, 0, 1), 1);
 export function createRoom(sound) {
