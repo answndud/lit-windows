@@ -8,7 +8,7 @@ export const STEMS = [
   [[-1.2, 1.12], [-1.05, .95], [-1.0, .7]], [[-.72, 1.16], [-.62, .98], [-.66, .82]], [[-1.72, -.7], [-2.05, -.1], [-1.95, .7], [-2.2, 1.4]], [[-1.32, -1.1], [-.9, -1.2], [-.5, -1.05], [-.1, -1.22]],
 ];
 
-function leafGeometry(lobes) {
+export function leafGeometry(lobes) {
   const p = [0, 0, .06], uv = [.5, .5], index = [], N = 30;
   for (let ring = 1; ring < 3; ring++) for (let i = 0; i < N; i++) {
     const a = i / N * Math.PI * 2, stem = Math.exp(-(((a - Math.PI * 1.5) / .28) ** 2)) * .55;
@@ -19,7 +19,7 @@ function leafGeometry(lobes) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.translate(0, .42, 0); g.computeVertexNormals();
   return g;
 }
-const vein = (u, v) => { const x = Math.abs(u - .5), y = v - .3; let d = Math.abs(x) * 1.2; for (const k of [.55, 1.25, -.1]) d = Math.min(d, Math.abs(y - x * k) * .9 + (y < -.1 ? .1 : 0)); return Math.max(0, 1 - d * 32); };
+export const vein = (u, v) => { const x = Math.abs(u - .5), y = v - .3; let d = Math.abs(x) * 1.2; for (const k of [.55, 1.25, -.1]) d = Math.min(d, Math.abs(y - x * k) * .9 + (y < -.1 ? .1 : 0)); return Math.max(0, 1 - d * 32); };
 
 export function createPlants(scene, time, rnd, lintel) {
   const leaf = surface(128, 3, (u, v) => noise(u, v, 14, 3) * .25 - vein(u, v) * .22, (u, v) => { const k = vein(u, v), t = .75 + noise(u, v, 9, 7) * .5; return [.3 * t + k * .16, .4 * t + k * .14, .2 * t + k * .1, .34 + noise(u, v, 20, 5) * .35]; });

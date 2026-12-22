@@ -10,7 +10,7 @@ const GROUND = -7.5, LEFT = -5.7, RIGHT = 8.1, ROOF = 4.75, rnd = random(5);
 export const LAMP = V(-5.35, 1.2, 2.5);
 export const WINDOWS = [
   { id: 'kitchen', label: '부엌', x: 0, y: 0, w: 1.9, h: 1.3, enter: true },
-  { id: 'plants', label: '식물이 가득한 방', x: -3.6, y: 3, w: 1.9, h: 1.3 },
+  { id: 'plants', label: '식물이 가득한 방', x: -3.6, y: 3, w: 1.9, h: 1.3, enter: true },
   { id: 'desk', label: '책 읽는 방', x: 0, y: 3, w: 1.9, h: 1.3 },
   { id: 'space', label: '우주를 꿈꾸는 방', x: 6.15, y: 3, w: 1.9, h: 1.3 },
   { id: 'tv', label: '텔레비전 보는 방', x: -3.6, y: 0, w: 1.9, h: 1.3 },

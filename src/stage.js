@@ -49,7 +49,10 @@ export const view = { vp: new THREE.Matrix4(), inv: new THREE.Matrix4() };
 export function aimCamera() { camera.updateMatrixWorld(); view.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); view.inv.copy(view.vp).invert(); }
 export function present() { pass(bloomMat, rtBloom); finalMat.uniforms.inv.value.copy(view.inv); finalMat.uniforms.eye.value.copy(camera.position); pass(finalMat, null); }
 // 장면을 바꾸는 순간의 그림을 벽면(z = 0)에 붙여 두고 서서히 지운다. 두 장면을 함께 그리지 않아도 이어져 보인다.
-export function freeze() { pass(copyMat, rtGhost); finalMat.uniforms.ghostVP.value.copy(view.vp); finalMat.uniforms.ghost.value = 1; }
+// 방마다 자기 창문을 원점으로 삼으므로, 얼린 그림은 건물 좌표로 바꿔 두고 쓸 때 다시 맞춘다. (x, y)는 지금 원점의 건물 좌표
+const frozen = new THREE.Matrix4(), shift = new THREE.Matrix4();
+export function freeze(x, y) { pass(copyMat, rtGhost); frozen.copy(view.vp).multiply(shift.makeTranslation(-x, -y, 0)); finalMat.uniforms.ghost.value = 1; }
+export function align(x, y) { finalMat.uniforms.ghostVP.value.copy(frozen).multiply(shift.makeTranslation(x, y, 0)); }
 export function thaw(dt) { const g = finalMat.uniforms.ghost; g.value = Math.max(0, g.value - dt / .7); }
 export const dim = finalMat.uniforms.dim;
 

@@ -1,11 +1,12 @@
 // 진행을 맡는다: 시작 → 불이 하나씩 켜지며 물러남 → 전경 → 창문 안으로 → 다시 전경.
-import { V, aimCamera, calm, camera, canvas, clock, currentScale, dim, freeze, present, renderer, resize, thaw, tune } from './stage.js';
+import { V, aimCamera, calm, camera, canvas, clock, currentScale, dim, freeze, present, align, renderer, resize, thaw, tune } from './stage.js';
 import { WINDOWS, createCity } from './city.js';
+import { createMixer } from './mixer.js';
 import { createSound } from './sound.js';
 
 const $ = id => document.getElementById(id), sound = createSound();
 const city = await createCity(), { lights } = city.state;
-let kitchen = null, kitchenReady = null;
+let closeup = null, closeupReady = null, spot = WINDOWS[0]; // closeup: 가까이서 본 창문, spot: 지금 들어가는 창문
 
 /* ---------- 카메라 ---------- */
 const TAN = Math.tan(25 * Math.PI / 180), mix = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t);
@@ -20,12 +21,14 @@ function placeCamera(time) {
   frameUp(time);
   const i = smooth(intro); let z = Math.exp(mix(Math.log(start.p.z), Math.log(far.p.z), i)), k = (z - start.p.z) / (far.p.z - start.p.z);
   camera.position.lerpVectors(start.p, far.p, k); target.lerpVectors(start.t, far.t, k); let fov = 50;
-  if (trip > 0 && kitchen) {
-    const e = smooth(trip), pose = kitchen.pose(look, near, time), z0 = camera.position.z, z1 = Math.exp(mix(Math.log(z0), Math.log(pose.position.z), e)), q = 1 - (z1 - z0) / (pose.position.z - z0);
+  let origin = false;
+  if (trip > 0 && closeup?.room) {
+    const e = smooth(trip), pose = closeup.pose(look, near, time); pose.position.x += spot.x; pose.position.y += spot.y; pose.target.x += spot.x; pose.target.y += spot.y; const z0 = camera.position.z, z1 = Math.exp(mix(Math.log(z0), Math.log(pose.position.z), e)), q = 1 - (z1 - z0) / (pose.position.z - z0);
     camera.position.lerpVectors(pose.position, camera.position, q); target.lerpVectors(pose.target, target, q); fov = mix(34, 50, q);
-    const next = z1 < kitchen.dist * 1.28; if (next !== inside && trip !== 1 || next && !inside) { if (!calm.on) freeze(); inside = next; }
+    const next = z1 < closeup.dist * 1.28; if (next !== inside) { if (!calm.on) freeze(...(inside ? [spot.x, spot.y] : [0, 0])); inside = next; } origin = inside;
   } else if (inside) { inside = false; }
-  city.state.approach = trip > 0 && kitchen ? smooth(trip) ** 2 : 0;
+  if (origin) { camera.position.x -= spot.x; camera.position.y -= spot.y; target.x -= spot.x; target.y -= spot.y; } align(origin ? spot.x : 0, origin ? spot.y : 0);
+  city.state.approach = trip > 0 && closeup ? smooth(trip) ** 2 : 0;
   camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(target); aimCamera();
 }
 
@@ -43,21 +46,22 @@ function windowAt(x, y) { // 손가락으로도 누르기 쉽게 최소 44픽셀
 }
 const PHRASE = [659, 784, 880, 784, 659, 587, 523]; let sensor = 0, timers = [];
 function light(id, on, quiet) {
-  lights[id].on = on; buttons.get(id).setAttribute('aria-pressed', on); if (quiet) return; sound.tick(on);
+  lights[id].on = on; if (id !== 'kitchen' && id !== 'plants') buttons.get(id).setAttribute('aria-pressed', on); if (quiet) return; sound.tick(on);
   if (id === 'piano' && on) PHRASE.forEach((n, i) => { sound.tone(n / 2, { type: 'triangle', gain: .03, attack: .01, decay: .9, delay: .3 + i * .3 }); });
   if (id === 'stairs' && on) { clearTimeout(sensor); sensor = setTimeout(() => light('stairs', false), 7000); } // 센서등은 저절로 꺼진다
 }
 function press(w) { if (phase !== 'overview') return; if (w.enter) { pushed = true; location.hash = w.id; } else light(w.id, !lights[w.id].on); wake(); }
-function strike() { if (calm.on) return; city.strike(clock.value); sound.thunder(); }
+function strike() { if (!calm.on) city.strike(clock.value); sound.thunder(); wake(); }
+sound.onThunder = () => { if (phase === 'overview' && !calm.on) city.strike(clock.value); }; // 먼저 번쩍이고 소리는 조금 뒤에 온다
 
 /* ---------- 시작 ---------- */
-for (const w of WINDOWS) { lights[w.id].on = w.enter; lights[w.id].level = w.enter ? 1 : 0; buttons.get(w.id).setAttribute('aria-pressed', !!w.enter); } buttons.get('kitchen').removeAttribute('aria-pressed');
+for (const w of WINDOWS) { const on = w.id === 'kitchen'; lights[w.id].on = on; lights[w.id].level = on ? 1 : 0; if (!w.enter) buttons.get(w.id).setAttribute('aria-pressed', on); }
 city.state.lamp = city.state.signs = false; city.state.rest = 0;
 const RESTING = ['stairs', 'birthday']; // 처음에 꺼 두는 창문
 function begin(withSound) {
   sound.set(withSound); $('start').classList.add('gone'); $('start').inert = true; $('sound').hidden = false; label();
   if (calm.on) return settle(); phase = 'waking'; wake();
-  const order = WINDOWS.filter(w => !w.enter && !RESTING.includes(w.id)).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  const order = WINDOWS.filter(w => w.id !== 'kitchen' && !RESTING.includes(w.id)).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
   timers = order.map((w, i) => setTimeout(() => { light(w.id, true, true); sound.tick(true); }, 1500 + 4600 * (i / order.length) ** .85)); timers.push(setTimeout(() => { city.state.lamp = true; sound.tone(100, { type: 'sawtooth', gain: .012, attack: .02, decay: .5 }); }, 3000), setTimeout(() => { city.state.signs = true; }, 5200));
 }
 function settle() { // 전경으로 바로 넘어간다
@@ -68,21 +72,24 @@ $('with-sound').addEventListener('click', () => begin(true)); $('silent').addEve
 
 /* ---------- 드나들기: 주소의 #이름이 기준이다 ---------- */
 let pushed = false;
-function loadKitchen() { return kitchenReady ??= import('./kitchen.js').then(async m => { const k = m.createKitchen(sound, canvas); await k.prepare(); kitchen = k; wake(); }); }
+const wanted = () => WINDOWS.find(w => w.enter && `#${w.id}` === location.hash) || null;
+function loadCloseup() { return closeupReady ??= import('./window.js').then(m => closeup = m.createWindow(sound, canvas)).catch(error => { closeupReady = null; throw error; }); }
 async function sync() {
-  const want = location.hash === '#kitchen';
+  const want = wanted();
   if (want && (phase === 'start' || phase === 'waking' || phase === 'overview')) {
-    if (phase !== 'overview') { settle(); intro = 1; } phase = 'moving'; heat(null); canvas.style.cursor = 'progress'; $('windows').hidden = true;
-    try { await loadKitchen(); } catch (error) { console.error(error); kitchenReady = null; phase = 'overview'; $('windows').hidden = false; canvas.style.cursor = ''; history.replaceState(null, '', location.pathname); return; }
-    canvas.style.cursor = ''; if (location.hash !== '#kitchen') { phase = 'overview'; $('windows').hidden = false; return sync(); }
-    tripTo = 1; sound.indoors(true); sound.tone(160, { gain: .06, decay: .9, to: 70 }); if (calm.on) trip = 1; wake();
-  } else if (!want && phase === 'room') {
-    phase = 'moving'; tripTo = 0; nearTo = 0; kitchen.leave(); sound.indoors(false); $('exit').hidden = $('zoom').hidden = $('things').hidden = true; canvas.style.cursor = ''; if (calm.on) { trip = 0; near = 0; } wake();
+    if (phase !== 'overview') { settle(); intro = 1; } phase = 'moving'; tripTo = 0; heat(null); canvas.style.cursor = 'progress'; $('windows').hidden = true;
+    try { await loadCloseup(); await closeup.use(want.id); } catch (error) { console.error(error); phase = 'overview'; $('windows').hidden = false; canvas.style.cursor = ''; history.replaceState(null, '', location.pathname); return; }
+    canvas.style.cursor = ''; spot = want; if (wanted() !== want) { phase = 'overview'; $('windows').hidden = false; return sync(); }
+    closeup.room.state.lamp = lights[want.id].on; tripTo = 1; sound.indoors(true); sound.tone(160, { gain: .06, decay: .9, to: 70 }); if (calm.on) trip = 1; wake();
+  } else if (want !== spot && phase === 'room') {
+    phase = 'moving'; tripTo = 0; nearTo = 0; light(spot.id, closeup.room.state.lamp, true); closeup.leave(); sound.indoors(false); $('exit').hidden = $('zoom').hidden = $('things').hidden = true; canvas.style.cursor = ''; if (calm.on) { trip = 0; near = 0; } wake();
   }
 }
 function arrive() {
-  if (tripTo) { phase = 'room'; $('exit').hidden = $('zoom').hidden = $('things').hidden = false; $('zoom').textContent = '다가가기'; $('exit').focus({ preventScroll: true, focusVisible: false }); }
-  else { phase = 'overview'; near = 0; $('windows').hidden = false; buttons.get('kitchen').focus({ preventScroll: true, focusVisible: false }); heat(null); }
+  if (tripTo) {
+    phase = 'room'; const { acts, labels } = closeup.room; $('things').replaceChildren(...Object.entries(labels).map(([k, text]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', () => { acts[k](); wake(); }); return b; }));
+    $('exit').hidden = $('zoom').hidden = $('things').hidden = false; $('zoom').textContent = '다가가기'; $('exit').focus({ preventScroll: true, focusVisible: false });
+  } else { phase = 'overview'; near = 0; $('windows').hidden = false; buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false }); heat(null); }
   sync();
 }
 function goBack() { if (phase !== 'room') return; if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); sync(); } }
@@ -90,23 +97,22 @@ addEventListener('hashchange', sync); $('exit').addEventListener('click', goBack
 
 /* ---------- 손과 시선 ---------- */
 let down = null;
-canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, far: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch {} if (phase === 'room') kitchen.down(e); wake(); });
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, far: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch {} if (phase === 'room') closeup.down(e); wake(); });
 canvas.addEventListener('pointermove', e => {
   look.tx = e.clientX / innerWidth * 2 - 1; look.ty = e.clientY / innerHeight * 2 - 1; if (down) down.far = Math.max(down.far, Math.hypot(e.clientX - down.x, e.clientY - down.y)); wake();
-  if (phase === 'room') kitchen.move(e); else if (phase === 'overview' && e.pointerType !== 'touch') { const w = windowAt(e.clientX, e.clientY); heat(w); canvas.style.cursor = w ? 'pointer' : ''; }
+  if (phase === 'room') closeup.move(e); else if (phase === 'overview' && e.pointerType !== 'touch') { const w = windowAt(e.clientX, e.clientY); heat(w); canvas.style.cursor = w ? 'pointer' : ''; }
 });
 canvas.addEventListener('pointerup', e => {
-  const tap = down && down.far < 10; down = null; wake(); if (phase === 'room') return kitchen.up(e); if (!tap) return; if (phase === 'waking') { settle(); return; } if (phase !== 'overview') return;
+  const tap = down && down.far < 10; down = null; wake(); if (phase === 'room') return closeup.up(e); if (!tap) return; if (phase === 'waking') { settle(); return; } if (phase !== 'overview') return;
   const w = windowAt(e.clientX, e.clientY); if (w) press(w); else if (1 - e.clientY / innerHeight * 2 > corner.set(1.2, 7.6, 0).project(camera).y) strike(); else { corner.set(-5.35, 1.4, 2.5).project(camera); if (Math.hypot((corner.x + 1) / 2 * innerWidth - e.clientX, (1 - corner.y) / 2 * innerHeight - e.clientY) < 34) { city.state.lamp = !city.state.lamp; sound.tick(city.state.lamp); } }
 });
-canvas.addEventListener('pointercancel', () => { down = null; kitchen?.cancel(); });
+canvas.addEventListener('pointercancel', () => { down = null; closeup?.cancel(); });
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (phase === 'room') { nearTo = Math.min(1, Math.max(0, nearTo - e.deltaY * .0012)); wake(); } }, { passive: false });
-for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { kitchen.acts[b.dataset.act](); wake(); });
 $('zoom').addEventListener('click', () => { nearTo = nearTo > .5 ? 0 : 1; $('zoom').textContent = nearTo ? '물러나기' : '다가가기'; wake(); });
-const label = () => { $('sound').textContent = sound.on ? '소리 끄기' : '소리 켜기'; }; $('sound').addEventListener('click', () => { sound.set(!sound.on); sound.indoors(phase === 'room'); label(); });
+const label = createMixer(sound, $('sound'), $('mixer'));
 $('motion').hidden = !calm.on; $('motion').addEventListener('click', () => { calm.on = !calm.on; $('motion').textContent = calm.on ? '움직임 켜기' : '움직임 끄기'; wake(); });
-setInterval(() => { if (phase === 'room' && sound.on && !document.hidden) kitchen.simmer(near); }, 130);
-addEventListener('resize', () => { resize(); kitchen?.resize(); wake(); });
+setInterval(() => { if (phase === 'room' && sound.on && !document.hidden) closeup.room.simmer?.(near); }, 130);
+addEventListener('resize', () => { resize(); closeup?.resize(); wake(); });
 
 /* ---------- 그리기: 움직임을 끈 상태에서 아무 변화가 없으면 쉰다 ---------- */
 let last = 0, awake = 0, looping = false;
@@ -117,14 +123,14 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, .05); last = now; if (!calm.on) clock.value += dt; const time = clock.value, ease = k => 1 - Math.exp(-dt * k);
   look.x += (look.tx - look.x) * ease(3); look.y += (look.ty - look.y) * ease(3); near += (nearTo - near) * ease(3);
   if (phase !== 'start' && intro < 1) { intro = Math.min(1, intro + dt / (phase === 'waking' ? 7.6 : 1.6)); if (intro === 1 && phase === 'waking') settle(); }
-  const moving = phase === 'moving' && kitchen; if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.1));
+  const moving = phase === 'moving' && closeup?.room && (tripTo || trip > 0); if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.1));
   thaw(dt); placeCamera(time); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
-  if (inside) kitchen.render(dt, time); else city.render(dt, time, target);
+  if (inside) closeup.render(dt, time); else city.render(dt, time, target);
   present(); if (moving && trip === tripTo) arrive();
 }
 
 resize(); dim.value = 1; placeCamera(clock.value); await city.prepare(); wake();
-if (location.search.includes('perf')) window.app = { city, lights, get kitchen() { return kitchen; }, phase: () => phase, scale: currentScale, renderer, settle, jump() { settle(); intro = 1; } };
+if (location.search.includes('perf')) window.app = { city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, jump() { settle(); intro = 1; } };
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(loadKitchen, 900);
+  canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); wake(); if (window.app) app.loaded = true; }, 900);
 }));

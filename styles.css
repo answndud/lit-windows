@@ -15,6 +15,20 @@ nav { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max
 #exit { position: fixed; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); }
 .keys button { position: fixed; left: 14px; bottom: 14px; opacity: 0; pointer-events: none; }
 .keys button:focus-visible { opacity: 1; }
+#mixer { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); width: min(292px, calc(100vw - 28px)); box-sizing: border-box; padding: 10px 14px 12px 8px; border-radius: 3px; background: #0b0e16e8; }
+.layer { display: grid; grid-template-columns: 76px 1fr; align-items: center; }
+.layer button { padding: 0 8px; background: none; text-align: left; color: #a8a297; }
+.layer button::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 1px; background: #4a4c55; transition: background .2s, box-shadow .2s; }
+.layer.on button { color: #f3e6d0; }
+.layer.on button::before { background: #ffbe6e; box-shadow: 0 0 10px #ff9d3c; }
+.layer input { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; --track: #6d6a66; --fill: 50%; }
+.layer.on input { --track: #ffbe6e; }
+.layer input::-webkit-slider-runnable-track { height: 3px; background: linear-gradient(90deg, var(--track) var(--fill), #33353e var(--fill)); }
+.layer input::-moz-range-track { height: 3px; background: linear-gradient(90deg, var(--track) var(--fill), #33353e var(--fill)); }
+.layer input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7.5px; border-radius: 50%; background: #f3e6d0; }
+.layer input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #f3e6d0; }
+.layer input:focus-visible { outline: 2px solid #f3e6d0; outline-offset: -8px; }
+#mixer .mute { width: calc(100% - 8px); margin: 6px 0 0 8px; background: #20242f; }
 #sorry { position: fixed; inset: auto 24px 40%; text-align: center; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .wait, #start { animation: none; } canvas { transition: none; } }

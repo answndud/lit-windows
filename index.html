@@ -19,9 +19,10 @@
   <button id="silent" type="button">조용히 보기</button>
 </section>
 <button id="exit" type="button" hidden>나가기</button>
-<nav aria-label="보기 조절"><button id="motion" type="button" hidden>움직임 켜기</button><button id="zoom" type="button" hidden>다가가기</button><button id="sound" type="button" hidden>소리 켜기</button></nav>
+<nav aria-label="보기 조절"><button id="motion" type="button" hidden>움직임 켜기</button><button id="zoom" type="button" hidden>다가가기</button><button id="sound" type="button" aria-expanded="false" aria-controls="mixer" hidden>소리</button></nav>
+<div id="mixer" role="group" aria-label="소리 조합" hidden></div>
 <div class="keys" id="windows" role="group" aria-label="창문" hidden></div>
-<div class="keys" id="things" role="group" aria-label="부엌의 물건" hidden><button type="button" data-act="lamp">전등 켜고 끄기</button><button type="button" data-act="pot">냄비 불 켜고 끄기</button><button type="button" data-act="cat">고양이 부르기</button><button type="button" data-act="radio">라디오 켜고 끄기</button></div>
+<div class="keys" id="things" role="group" aria-label="방 안의 물건" hidden></div>
 <p id="sorry" hidden>이 기기에서는 3D 화면을 열 수 없습니다. 다른 브라우저로 열어 주세요.</p>
 <noscript>이 작품을 보려면 자바스크립트를 켜 주세요.</noscript>
 <script type="module" src="src/main.js"></script>
