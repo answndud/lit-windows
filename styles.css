@@ -1,0 +1,83 @@
+:root { --cream: #ffeccb; --night: #060918; --serif: "Nanum Myeongjo", "AppleMyungjo", "Noto Serif KR", "Batang", serif; --sans: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: var(--night); color: var(--cream); font-family: var(--sans); -webkit-tap-highlight-color: transparent; }
+#stage { position: fixed; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1.2s; }
+.is-ready #stage { opacity: 1; }
+#scene, .layer, #room, #air, #grain { position: absolute; inset: 0; }
+.layer > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: 0 0; }
+#back, #front, #air, #grain { pointer-events: none; }
+#air { width: 100%; height: 100%; }
+#grain { mix-blend-mode: overlay; }
+
+/* 시작 */
+#back, #front { transition: opacity 5s 1.2s; }
+.is-start #back, .is-start #front { opacity: 0; }
+#gloom { opacity: 0; transition: opacity 5.500s .8s; pointer-events: none; }
+.is-start #gloom { opacity: .9; }
+#shoplight, #lamp { transition: opacity .6s 5.200s; }
+.is-start #shoplight, .is-start #lamp { opacity: 0; }
+.is-start #main { pointer-events: none; }
+.win, .decor { transition: opacity 3s 1s; }
+.is-start .win:not(.on) { opacity: .3; }
+.is-start .decor { opacity: .12; }
+#motion { min-height: 44px; padding: 0 12px; margin-top: -14px; font-size: 14px; color: #a9a5c2; text-decoration: underline; text-underline-offset: 4px; }
+#motion:hover { color: #fff; }
+#start { position: absolute; inset: 58% 0 0; display: flex; flex-direction: column; align-items: center; gap: clamp(22px, 4.500vh, 40px); transition: opacity .9s; }
+#start[inert] { opacity: 0; }
+h1 { font: 400 clamp(29px, 4.200vw, 50px)/1.2 var(--serif); letter-spacing: .06em; }
+.choices { display: flex; gap: 8px; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+.choices button { min-height: 48px; padding: 0 22px; border-radius: 3px; font-size: 16px; transition: background .25s, color .25s; }
+#with-sound { background: #ffc873; color: #2c1626; box-shadow: 0 0 44px #ffa84a55; }
+#silent { color: #c3bfd6; }
+#silent:hover { color: #fff; }
+#with-sound:hover { background: #ffdc9f; }
+:focus-visible { outline: 2px solid #fff3d0; outline-offset: 3px; }
+
+/* 전경 */
+.win { cursor: pointer; outline: none; }
+.win .lit, .spill, .mirror { opacity: 0; transition: opacity .5s; }
+.win.on .lit, .win.on .spill, .mirror.on { opacity: 1; }
+.win .spill { pointer-events: none; }
+.ring { opacity: 0; transition: opacity .25s; }
+.special[role]:hover .ring, .special:focus-visible .ring { opacity: 1; }
+#cat { transition: opacity .4s; }
+#cat.away { opacity: 0; }
+
+.cat-tail, .cat-head, .cat-eyes, .fan, .sway, .nod, .float, .swim { transform-box: fill-box; }
+.cat-tail { transform-origin: 0 100%; animation: tail 3.600s ease-in-out infinite alternate; }
+.cat-eyes { transform-origin: center; animation: blink 5.200s infinite; }
+.sway { transform-origin: 50% 100%; animation: sway 2.800s ease-in-out infinite alternate; }
+.nod { transform-origin: 50% 100%; animation: nod 6s ease-in-out infinite; }
+.fan { transform-origin: center; animation: spin 1.600s linear infinite; }
+.float { animation: float 5s ease-in-out infinite alternate; }
+.swim { animation: swim 7s ease-in-out infinite alternate; }
+.flicker { animation: flicker 3.700s steps(1) infinite; }
+.beacon { animation: beacon 2.400s ease-in-out infinite alternate; }
+@keyframes tail { from { transform: rotate(-9deg) } to { transform: rotate(12deg) } }
+@keyframes blink { 0%, 94%, 100% { transform: none } 97% { transform: scaleY(.08) } }
+@keyframes sway { from { transform: rotate(-4deg) } to { transform: rotate(4deg) } }
+@keyframes nod { 0%, 60%, 100% { transform: none } 80% { transform: rotate(9deg) } 84% { transform: rotate(-2deg) } }
+@keyframes spin { to { transform: rotate(360deg) } }
+@keyframes float { from { transform: translateY(-3px) } to { transform: translateY(4px) } }
+@keyframes swim { from { transform: translateX(-20px) } to { transform: translateX(18px) } }
+@keyframes flicker { 0%, 40% { opacity: 1 } 12% { opacity: .55 } 22% { opacity: .85 } 48% { opacity: .35 } 63% { opacity: .9 } 80% { opacity: .6 } }
+@keyframes beacon { from { opacity: .2 } }
+
+/* 방 */
+#room { opacity: 0; transition: opacity .42s; touch-action: none; user-select: none; -webkit-user-select: none; }
+#room.shown { opacity: 1; }
+#room > svg { width: 100%; height: 100%; display: block; animation: arrive 1.500s cubic-bezier(.16,.8,.3,1); }
+@keyframes arrive { from { transform: scale(1.16) } }
+#exit, #sound { position: absolute; z-index: 2; min-width: 48px; min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 3px; background: #0a0e22b8; }
+#exit { left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); gap: 4px; padding: 0 16px 0 10px; font-size: 15px; animation: appear .5s; }
+#sound { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); animation: appear 1s; }
+#exit:hover, #sound:hover { background: #1c2246; }
+@keyframes appear { from { opacity: 0 } }
+#exit svg, #sound svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; stroke-linejoin: round; }
+#sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .wave { display: none; }
+[data-act] { cursor: pointer; outline: none; }
+[data-act]:focus-visible { filter: drop-shadow(0 0 5px #fff3d0); }
+
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition-duration: .01s !important; transition-delay: 0s !important; }
