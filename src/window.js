@@ -1,4 +1,4 @@
-// 가까이서 본 창문 하나: 벽돌벽, 창틀, 비, 물방울 맺힌 유리. 유리 너머의 방은 kitchen.js나 greenhouse.js가 채운다.
+// 가까이서 본 창문 하나: 벽돌벽, 창틀, 비, 물방울 맺힌 유리. 유리 너머의 방은 kitchen.js, greenhouse.js, laundry.js가 채운다.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 import { fbm, noise, plain, surface, worldMapped } from './surfaces.js';
@@ -7,7 +7,7 @@ import { NOISE, SCATTER, V, VERT, breathe, camera, clock, onSize, pass, random, 
 
 export const rnd = random(11);
 export const WIN = { w: 1.9, h: 1.3 };       // 창문 구멍 (미터). 벽 앞면이 z = 0
-const scene = new THREE.Scene(); // 창문 바깥쪽. 방 안은 방마다 따로 두어, 서로 닿지 않는 조명은 계산하지 않는다
+const scene = new THREE.Scene(); // 보통 창문의 바깥쪽. 방 안은 방마다 따로 두어, 서로 닿지 않는 조명은 계산하지 않는다
 // 방마다 다른 바깥 장식
 const trims = { kitchen: new THREE.Group(), plants: new THREE.Group() }; scene.add(trims.kitchen, trims.plants);
 
@@ -104,18 +104,16 @@ function brickGeometry(L, H, D, b) {
   index.push(0, 1, 2, 0, 2, 3); for (const r of [0, 4]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; index.push(r + i, r + 4 + i, r + 4 + j, r + i, r + 4 + j, r + j); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(24), 2)); g.setIndex(index); return g;
 }
-let wall;
-function buildWall(halfW, halfH) {
-  if (wall) { scene.remove(wall); wall.dispose(); }
+// holes: 벽돌을 비워 둘 네모 [왼쪽, 오른쪽, 아래, 위]. extra: 따로 놓을 벽돌 [x, y, z, 폭, 높이]
+export function layBricks(parent, old, halfW, halfH, holes, extra = [], low = -Infinity) {
+  if (old) { parent.remove(old); old.dispose(); }
   const L = .215, H = .068, gap = .013, rows = Math.ceil(halfH / (H + gap)), cols = Math.ceil(halfW / (L + gap)) + 1, list = [];
-  const inX = WIN.w / 2 + .012, inTop = WIN.h / 2 + .24, inBottom = -WIN.h / 2 - .1;
   for (let r = -rows; r <= rows; r++) for (let c = -cols; c <= cols; c++) {
     const y = r * (H + gap); let x0 = (c + (r & 1 ? .5 : 0)) * (L + gap) - L / 2, x1 = x0 + L;
-    if (y + H / 2 > inBottom && y - H / 2 < inTop) { if (x0 < inX && x1 > inX) x0 = inX; if (x1 > -inX && x0 < -inX) x1 = -inX; if (x0 >= -inX && x1 <= inX || x1 - x0 < .03) continue; }
+    if (y < low || holes.some(([l, r, b, t]) => { if (y + H / 2 <= b || y - H / 2 >= t) return false; if (x0 < r && x1 > r) x0 = r; if (x1 > l && x0 < l) x1 = l; return x0 >= l && x1 <= r || x1 - x0 < .03; })) continue;
     list.push([(x0 + x1) / 2, y, 0, x1 - x0, H]);
   }
-  for (let i = 0; i < 25; i++) list.push([(i - 12) * .081, WIN.h / 2 + .125, .012, .068, .215]); // 창문 위 세워 쌓은 벽돌
-  wall = new THREE.InstancedMesh(brickGeometry(L, H, .11, .006), M.brick, list.length);
+  list.push(...extra); const wall = new THREE.InstancedMesh(brickGeometry(L, H, .11, .006), M.brick, list.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), color = new THREE.Color();
   list.forEach(([x, y, z, w, h], i) => {
     q.setFromEuler(e.set((rnd() - .5) * .03, (rnd() - .5) * .022, (rnd() - .5) * .012));
@@ -123,8 +121,9 @@ function buildWall(halfW, halfH) {
     const dark = rnd() < .16; color.setHSL(.028 + rnd() * .022, dark ? .16 : .3 + rnd() * .14, dark ? .17 : .27 + rnd() * .13); wall.setColorAt(i, color);
   });
   wall.castShadow = wall.receiveShadow = true;
-  scene.add(wall);
+  parent.add(wall); return wall;
 }
+let wall; const LINTEL = Array.from({ length: 25 }, (_, i) => [(i - 12) * .081, WIN.h / 2 + .125, .012, .068, .215]); // 창문 위 세워 쌓은 벽돌
 {
   const s = new THREE.Shape(); s.moveTo(-9, -9); s.lineTo(9, -9); s.lineTo(9, 9); s.lineTo(-9, 9);
   const hole = new THREE.Path(), x = WIN.w / 2, y = WIN.h / 2; hole.moveTo(-x, -y); hole.lineTo(-x, y); hole.lineTo(x, y); hole.lineTo(x, -y); s.holes.push(hole);
@@ -146,6 +145,7 @@ const sill = box(WIN.w + .22, .075, .34, M.stone, 0, -WIN.h / 2 - .04, .03, .012
 }
 
 /* 방 안 재질. 장면이 다르면 조명도 달라서, 무늬만 함께 쓰고 재질은 방마다 새로 만든다 */
+export const outer = { mortar: M.mortar, stone: M.stone, frame: M.frame, iron: M.iron, steel: M.steel, environment: scene.environment };
 export function roomMaterials() { const own = {}; for (const k of ['pot', 'wood', 'tile', 'plaster', 'steel', 'iron', 'enamel', 'cream', 'blue', 'red', 'mint', 'glass', 'cloth']) own[k] = M[k].clone(); return own; }
 
 
@@ -158,8 +158,8 @@ const moon = new THREE.DirectionalLight('#6f94d8', .55); moon.position.set(3, 4,
 await breathe();
 /* 빗줄기 */
 const RAIN = 520, rainGeo = new THREE.InstancedBufferGeometry(); { const p = new THREE.PlaneGeometry(1, 1); rainGeo.index = p.index; rainGeo.attributes.position = p.attributes.position; const a = new Float32Array(RAIN * 4); for (let i = 0; i < a.length; i++) a[i] = rnd(); rainGeo.setAttribute('seed', new THREE.InstancedBufferAttribute(a, 4)); rainGeo.instanceCount = RAIN; }
-const rainMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time: { value: 0 }, ...weather }, vertexShader: `attribute vec4 seed; uniform float time,pour,wind; varying vec2 q; varying vec3 w; void main(){ float z=.12+seed.z*2.3; float f=fract(seed.y-time*(.95+seed.w*.35)); float s=.045+wind*.32,L=(.13+seed.w*.12)*(.6+.4*pour); vec3 c=vec3((seed.x-.5)*7.+(f-.5)*5.6*s,(f-.5)*5.6,z); w=c; q=position.xy; vec3 p=c+vec3(position.x*.0024*(.5+.5*pour)+position.y*L*s,position.y*L,0.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `varying vec2 q; varying vec3 w; void main(){ float a=(1.-abs(q.x)*2.)*smoothstep(.5,.0,abs(q.y)); float l=.9*exp(-length(w-vec3(-1.6,1.4,.8))*.8)+.12; float win=exp(-length(w.xy*vec2(.7,1.))*1.6-w.z*.6); gl_FragColor=vec4((vec3(1.,.75,.5)*l+vec3(1.,.62,.3)*win*.7+vec3(.1,.16,.28)*.6)*a*.55,1.);}` });
-const rain = new THREE.Mesh(rainGeo, rainMat); rain.frustumCulled = false; scene.add(rain);
+const rainMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time: { value: 0 }, inner: { value: V(1, .62, .3) }, ...weather }, vertexShader: `attribute vec4 seed; uniform float time,pour,wind; varying vec2 q; varying vec3 w; void main(){ float z=.12+seed.z*2.3; float f=fract(seed.y-time*(.95+seed.w*.35)); float s=.045+wind*.32,L=(.13+seed.w*.12)*(.6+.4*pour); vec3 c=vec3((seed.x-.5)*7.+(f-.5)*5.6*s,(f-.5)*5.6,z); w=c; q=position.xy; vec3 p=c+vec3(position.x*.0024*(.5+.5*pour)+position.y*L*s,position.y*L,0.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `varying vec2 q; varying vec3 w; uniform vec3 inner; void main(){ float a=(1.-abs(q.x)*2.)*smoothstep(.5,.0,abs(q.y)); float l=.9*exp(-length(w-vec3(-1.6,1.4,.8))*.8)+.12; float win=exp(-length(w.xy*vec2(.7,1.))*1.6-w.z*.6); gl_FragColor=vec4((vec3(1.,.75,.5)*l+inner*win*.7+vec3(.1,.16,.28)*.6)*a*.55,1.);}` });
+const rain = new THREE.Mesh(rainGeo, rainMat); rain.frustumCulled = false; scene.add(rain); export const moreRain = () => { const m = new THREE.Mesh(rainGeo, rainMat); m.frustumCulled = false; return m; };
 
 /* 창턱에 튀는 빗방울 */
 const splashGeo = new THREE.InstancedBufferGeometry(); { const p = new THREE.PlaneGeometry(1, 1); splashGeo.index = p.index; splashGeo.attributes.position = p.attributes.position; splashGeo.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: 180 }, rnd), 3)); splashGeo.instanceCount = 60; }
@@ -187,10 +187,10 @@ float beads(vec2 p,float cell,float keep){ vec2 g=p/cell,i=floor(g); float m=0.;
 `;
 const glassMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
-  uniforms: { tScene: { value: rtScene.texture }, tDepth: { value: rtScene.depthTexture }, tMask: { value: maskTex }, tBeads: { value: null }, time: { value: 0 }, inv: { value: new THREE.Matrix4() }, vp: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, lampOn: { value: 1 }, tint: { value: V(1, .63, .3) }, bulbAt: { value: V(0, 0, 0) }, half_: { value: new THREE.Vector2(WIN.w / 2, WIN.h / 2) }, z: { value: FZ + .012 }, texel: { value: new THREE.Vector2() } },
+  uniforms: { tScene: { value: rtScene.texture }, tDepth: { value: rtScene.depthTexture }, tMask: { value: maskTex }, tBeads: { value: null }, time: { value: 0 }, inv: { value: new THREE.Matrix4() }, vp: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, lampOn: { value: 1 }, tint: { value: V(1, .63, .3) }, bulbAt: { value: V(0, 0, 0) }, half_: { value: new THREE.Vector2(WIN.w / 2, WIN.h / 2) }, z: { value: FZ + .012 }, texel: { value: new THREE.Vector2() }, streetAt: { value: V(-3.4, 2.7, 1.2) }, foggy: { value: 1 } },
   vertexShader: VERT,
   fragmentShader: `
-varying vec2 vUv; uniform sampler2D tScene,tDepth,tMask,tBeads; uniform float time,z; uniform mat4 inv,vp; uniform vec3 eye; uniform vec2 half_,texel; uniform vec3 bulbAt,tint; uniform float lampOn;
+uniform vec3 streetAt; uniform float foggy; varying vec2 vUv; uniform sampler2D tScene,tDepth,tMask,tBeads; uniform float time,z; uniform mat4 inv,vp; uniform vec3 eye; uniform vec2 half_,texel; uniform vec3 bulbAt,tint; uniform float lampOn;
 ${SCATTER}${DROPS}// 흘러내리는 물방울: x 높이, y 지나간 자국
 vec2 runs(vec2 p,float cell,float speed){ float col=floor(p.x/cell); vec3 n=h3(vec2(col,7.)); float len=.75+n.x*.5; float y=p.y+n.y*9.+time*speed*(.6+n.z); float row=floor(y/len); vec3 m=h3(vec2(col,row)); if(m.z>.62) return vec2(0.); float f=fract(y/len)*len; float tt=time*(.5+m.x*.4)+m.y*6.; float stick=(sin(tt)+sin(tt*2.3)*.4)*.09; float cy=len*.3+stick; float x=(col+.5+(m.x-.5)*.5)*cell+sin(p.y*21.+m.x*6.)*.006+sin(p.y*8.+m.y*9.)*.008; vec2 d=vec2(p.x-x,f-cy); float r=.013+.009*m.y; float k=1.-(d.x*d.x/(r*r)+d.y*d.y/(r*r*(d.y>0.?3.2:1.1))); float drop=k>0.?sqrt(k)*r:0.; float w=r*.62; float trail=smoothstep(w,w*.35,abs(d.x))*step(0.,d.y)*smoothstep(len*.62,0.,d.y); float by=p.y/.021,bi=floor(by); float bn=fract(sin(bi*12.7+m.x*40.)*4375.5); float br=.0022+.0034*bn; vec2 bd=vec2(d.x-(bn-.5)*.006,(fract(by)-.5)*.021); float bk=1.-dot(bd,bd)/(br*br); float tb=(bk>0.&&bn>.3?sqrt(bk)*br:0.)*step(0.,d.y)*step(d.y,len*.55); return vec2(max(drop,tb),trail);}
 // h, 법선 x, 법선 y, 닦인 자국
@@ -202,14 +202,14 @@ void main(){
   vec4 base=texture2D(tScene,vUv); float zz=texture2D(tDepth,vUv).x; vec4 wp=inv*vec4(vec3(vUv,zz)*2.-1.,1.); float far_=min(distance(wp.xyz/wp.w,eye),9.);
   vec4 f=inv*vec4(vUv*2.-1.,1.,1.); vec3 dir=normalize(f.xyz/f.w-eye); float t=(z-eye.z)/dir.z; vec3 hit=eye+dir*t; vec2 p=hit.xy;
   vec4 clip=vp*vec4(hit,1.); float gd=clip.z/clip.w*.5+.5;
-  vec3 mist=vec3(1.,.66,.36)*scatter(eye,dir,far_,vec3(-3.4,2.7,1.2))*.03;
+  vec3 mist=vec3(1.,.66,.36)*scatter(eye,dir,far_,streetAt)*.03;
   base.rgb=base.rgb*.985+mist;
   if(t<0.||any(greaterThan(abs(p),half_))||zz<gd){ gl_FragColor=base; return; }
   float px=length(fwidth(p))*.8; float e=max(.0011,px);
   vec4 w=water(p,e); vec2 n=clamp(w.yz,-2.5,2.5);
   float drop=smoothstep(.0004,.003,w.x);
   vec2 muv=p/half_*.5+.5; float wiped=texture2D(tMask,muv).r;
-  float fog=(.42*vn(p*2.3+3.)-.06+.5*smoothstep(-.2,-.68,p.y)+.16*smoothstep(.6,.95,abs(p.x)))*wiped; fog=clamp(fog,0.,1.)*(1.-w.w*.92)*(1.-drop);
+  float fog=(.42*vn(p*2.3+3.)-.06+.5*smoothstep(-.3,-1.05,p.y/half_.y)+.16*smoothstep(.63,1.,abs(p.x)/half_.x))*wiped*foggy; fog=clamp(fog,0.,1.)*(1.-w.w*.92)*(1.-drop);
   vec2 off=n*vec2(.05,.05); // 볼록 렌즈처럼 뒤집혀 보인다
   vec2 suv=clamp(vUv+off*drop,.002,.998);
   float lod=mix(.0,5.2,fog);
@@ -227,28 +227,33 @@ void main(){
   c+=city*fres*(1.-fog*.6);
   gl_FragColor=vec4(c,1.);
 }` });
-{
-  const t = new THREE.WebGLRenderTarget(2048, 1400, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const material = new THREE.ShaderMaterial({ depthTest: false, uniforms: { half_: glassMat.uniforms.half_ }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform vec2 half_; ${DROPS}
-float all_(vec2 p){ float thin=smoothstep(.25,.7,vn(p*3.1+5.)); float h=beads(p,.034,.16+.26*thin); h=max(h,beads(p+9.,.016,.06+.24*thin)); h=max(h,beads(p+5.,.0095,.14)); return max(h,beads(p+3.,.085,.15)); }
+// 앞면: 유리의 크기와, 그 앞에 섰을 때 화면에 담을 높이와 폭 [세로 화면, 가로 화면], 김을 그리는 그림의 크기
+const HOUSE = { ...WIN, scene, high: 2.06, wide: [2.16, 2.16], ink: [768, 512], pen: 1, foggy: 1, inner: V(1, .62, .3), streetAt: V(-3.4, 2.7, 1.2), resize(w, h) { wall = layBricks(scene, wall, w, h, [[-WIN.w / 2 - .012, WIN.w / 2 + .012, -WIN.h / 2 - .1, WIN.h / 2 + .24]], LINTEL); street.shadow.needsUpdate = true; } };
+function beadsFor(front) { // 유리 크기마다 물방울 그림을 한 번 만들어 둔다
+  if (front.beads) return front.beads; const t = new THREE.WebGLRenderTarget(2048, front.w > 3 ? 804 : 1400, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const material = new THREE.ShaderMaterial({ depthTest: false, uniforms: { half_: { value: new THREE.Vector2(front.w / 2, front.h / 2) }, many: { value: front.sparse || 1 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform vec2 half_; uniform float many; ${DROPS}
+float all_(vec2 p){ float thin=smoothstep(.25,.7,vn(p*3.1+5.)); float h=beads(p,.034,(.16+.26*thin)*many); h=max(h,beads(p+9.,.016,(.06+.24*thin)*many)); h=max(h,beads(p+5.,.0095,.14*many)); return max(h,beads(p+3.,.085,.15*many)); }
 void main(){ vec2 p=(vUv*2.-1.)*half_; float e=.0011,h=all_(p); gl_FragColor=vec4(h,(h-all_(p+vec2(e,0)))/e,(h-all_(p+vec2(0,e)))/e,1.); }` });
-  pass(material, t); material.dispose(); glassMat.uniforms.tBeads.value = t.texture;
+  pass(material, t); material.dispose(); return front.beads = t.texture;
 }
 await breathe();
+beadsFor(HOUSE);
 onSize((W, H) => { rtScene.setSize(W, H); glassMat.uniforms.texel.value.set(1 / W, 1 / H); });
 
 /* ---------- 문지르기, 물건 누르기 ---------- */
 const ray = new THREE.Raycaster(), pane = new THREE.Plane(V(0, 0, 1), -(FZ + .012)), PROBE = 1.15, tint = V(1, .63, .3);
 const aim = e => ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-const paneUV = e => { aim(e); const p = ray.ray.intersectPlane(pane, V(0, 0, 0)); return p && [(p.x / WIN.w + .5) * 768, (.5 - p.y / WIN.h) * 512]; };
+const paneUV = e => { aim(e); const p = ray.ray.intersectPlane(pane, V(0, 0, 0)); return p && [(p.x / front.w + .5) * mask.width, (.5 - p.y / front.h) * mask.height]; };
+let front = HOUSE;
 export const FOV = 34;
-const pose = { position: V(0, 0, 0), target: V(0, 0, 0) }, SOURCES = { kitchen: () => import('./kitchen.js'), plants: () => import('./greenhouse.js') };
+const pose = { position: V(0, 0, 0), target: V(0, 0, 0) }, SOURCES = { kitchen: () => import('./kitchen.js'), plants: () => import('./greenhouse.js'), laundry: () => import('./laundry.js') };
 
 export function createWindow(sound, canvas) {
-  const rooms = new Map(), built = new Map(); let room = null, dist = 4, wiping = null, moved = 0, refog = 0;
+  const rooms = new Map(), built = new Map(); let room = null, dist = 4, span = 0, // span: 화면이 유리보다 좁을 때 좌우로 옮겨 볼 수 있는 거리
+    wiping = null, moved = 0, refog = 0;
   const mistColor = a => { const f = room.fog ?? 255; return `rgba(${f},${f},${f},${a})`; };
-  const clean = () => { mg.fillStyle = mistColor(1); mg.fillRect(0, 0, 768, 512); maskTex.needsUpdate = true; };
-  const touching = e => { const p = paneUV(e); if (!p || p[0] < 0 || p[0] > 768 || p[1] < 0 || p[1] > 512) return null; const hit = ray.intersectObjects(room.boxes.filter(b => b.name !== room.absent))[0]?.object.name; return hit || (room.anywhere ? 'anywhere' : null); };
+  const clean = () => { mg.fillStyle = mistColor(1); mg.fillRect(0, 0, mask.width, mask.height); maskTex.needsUpdate = true; };
+  const touching = e => { const p = paneUV(e); if (!p || p[0] < 0 || p[0] > mask.width || p[1] < 0 || p[1] > mask.height) return null; const hit = ray.intersectObjects(room.boxes.filter(b => b.name !== room.absent))[0]?.object.name; return hit || (room.anywhere ? 'anywhere' : null); };
   /* 방 안 물건끼리 서로를 비추게 한다: 방 가운데서 둘러본 모습을 두 번 담아 간접광으로 쓴다 */
   async function gatherLight(r) {
     const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), probe = new THREE.CubeCamera(.05, 10, rt); probe.position.copy(r.probeAt); r.scene.add(probe);
@@ -259,46 +264,47 @@ export function createWindow(sound, canvas) {
   async function build(id) {
     const r = (await SOURCES[id]()).createRoom(sound); r.boxes = r.zones.map(([name, x, y, z, a, b, c]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(a * 2, b * 2, c * 2)); m.position.set(x, y, z); m.name = name; m.updateMatrixWorld(); return m; });
     r.bulb.shadow.autoUpdate = false; r.bulb.shadow.needsUpdate = true; r.scene.environment = scene.environment; r.scene.environmentIntensity = PROBE;
-    const back = renderer.getRenderTarget(); renderer.setRenderTarget(rtScene); const jobs = [renderer.compileAsync(r.scene, camera)]; if (!rooms.size) jobs.push(renderer.compileAsync(scene, camera)); renderer.setRenderTarget(back);
+    const back = renderer.getRenderTarget(); renderer.setRenderTarget(rtScene); const jobs = [renderer.compileAsync(r.scene, camera)]; jobs.push(renderer.compileAsync((r.front || HOUSE).scene, camera)); renderer.setRenderTarget(back);
     await Promise.all(jobs); await breathe(); await gatherLight(r); built.set(id, r); return r;
   }
   street.shadow.autoUpdate = false;
   const self = {
-    get room() { return room; }, get dist() { return dist; },
+    get room() { return room; }, get dist() { return dist; }, get front() { return front; },
     // 방은 처음 들어갈 때 한 번만 만든다. 실패하면 다음에 다시 시도한다.
     load(id) { if (!rooms.has(id)) { const job = build(id); rooms.set(id, job); job.catch(() => rooms.delete(id)); } return rooms.get(id); },
     peek: id => built.get(id), // 이미 만든 방만
     async use(id) {
-      const next = await self.load(id); if (next === room) return; room = next; clean(); for (const k in trims) trims[k].visible = k === id; street.shadow.needsUpdate = true;
+      const next = await self.load(id); if (next === room) return; room = next; const f = room.front || HOUSE; if (f !== front) { front = f; [mask.width, mask.height] = f.ink; maskTex.dispose(); const u = glassMat.uniforms; u.half_.value.set(f.w / 2, f.h / 2); u.tBeads.value = beadsFor(f); u.streetAt.value.copy(f.streetAt); u.foggy.value = f.foggy; rainMat.uniforms.inner.value.copy(f.inner); self.resize(); }
+      clean(); if (f !== HOUSE) return; for (const k in trims) trims[k].visible = k === id; street.shadow.needsUpdate = true;
       const [px, py, pz, tx, ty, power] = room.street || [-3.6, 2.9, 1.25, .4, -.4, 80]; street.position.set(px, py, pz); street.target.position.set(tx, ty, 0); street.intensity = power; street.target.updateMatrixWorld();
-      const [color, , x, y] = room.spill; spill.color.set(color); spill.position.set(x, y, -.42); glassMat.uniforms.bulbAt.value.copy(room.bulbAt);
+      const [color, , x, y] = room.spill; spill.color.set(color); spill.position.set(x, y, -.42);
     },
     resize() {
-      const tan = Math.tan(FOV * Math.PI / 360), aspect = innerWidth / innerHeight; dist = Math.max(2.06 / (2 * tan), 2.16 / (2 * tan * aspect));
-      buildWall(dist * tan * aspect + 1.3, dist * tan + .9); street.shadow.needsUpdate = true;
+      const tan = Math.tan(FOV * Math.PI / 360), aspect = innerWidth / innerHeight, [slim, broad] = front.wide, k = Math.min(1, Math.max(0, (aspect - .6) / .7)); dist = Math.max(front.high / (2 * tan), (slim + (broad - slim) * k) / (2 * tan * aspect)); span = Math.max(0, front.w / 2 - dist * tan * aspect + .1);
+      front.resize(dist * tan * aspect + 1.3, dist * tan + .9);
     },
     // 방 앞에 선 카메라의 자리. near는 창에 다가선 정도(0~1)
     pose(look, near, time) {
-      const n = near * near * (3 - 2 * near), d = dist * (1 - n * .56);
-      pose.position.set(look.x * .66 + Math.sin(time * .21) * .06, .07 - look.y * .3 + Math.sin(time * .17) * .03, d - Math.abs(look.x) * .1);
-      pose.target.set(look.x * .07 + n * .12, -.02 - look.y * .03 - n * .08, -.35); return pose;
+      const n = near * near * (3 - 2 * near), d = dist * (1 - n * .56), [nx, ny] = front.near || [.12, -.08], pan = look.x * span * (1 - n);
+      pose.position.set(pan + look.x * .66 + Math.sin(time * .21) * .06, .07 - look.y * .3 + Math.sin(time * .17) * .03, d - Math.abs(look.x) * .1);
+      pose.target.set(pan + look.x * .07 + n * nx, (front.level ?? -.02) * (1 - n) - look.y * .03 + n * ny, -.35); return pose;
     },
     leave() { wiping = null; room?.leave?.(); },
     down(e) { wiping = paneUV(e); moved = 0; },
     move(e) {
       if (!wiping) { const t = touching(e); canvas.style.cursor = t && t !== 'anywhere' ? 'pointer' : ''; return; }
       const p = paneUV(e); if (!p) return; moved += Math.hypot(e.movementX, e.movementY); if (moved < 8) return;
-      mg.lineCap = 'round'; for (const [w, c] of [[54, 'rgba(0,0,0,.35)'], [38, 'rgba(0,0,0,.9)']]) { mg.strokeStyle = c; mg.lineWidth = w; mg.beginPath(); mg.moveTo(...wiping); mg.lineTo(...p); mg.stroke(); } maskTex.needsUpdate = true; wiping = p;
+      mg.lineCap = 'round'; for (const [w, c] of [[54 * front.pen, 'rgba(0,0,0,.35)'], [38 * front.pen, 'rgba(0,0,0,.9)']]) { mg.strokeStyle = c; mg.lineWidth = w; mg.beginPath(); mg.moveTo(...wiping); mg.lineTo(...p); mg.stroke(); } maskTex.needsUpdate = true; wiping = p;
     },
     up(e) { if (wiping && moved < 8) { const name = touching(e); if (name === 'anywhere') room.anywhere(ray.ray); else if (name) room.acts[name](); } wiping = null; },
     cancel() { wiping = null; },
     render(dt, time) {
-      room.update(time, k => 1 - Math.exp(-dt * k), dt); const lit = room.lamp;
-      spill.intensity = room.spill[1] * lit; room.scene.environmentIntensity = PROBE * (.035 + .965 * lit); glassMat.uniforms.lampOn.value = lit; glassMat.uniforms.tint.value.copy(room.tint || tint);
-      if ((refog += dt) > .25 && !wiping) { refog = 0; mg.fillStyle = room.steaming ? mistColor(.014) : 'rgba(0,0,0,.02)'; mg.fillRect(0, 0, 768, 512); maskTex.needsUpdate = true; }
+      room.update(time, k => 1 - Math.exp(-dt * k), dt); const lit = room.lamp; front.update?.(lit, time);
+      if (room.spill) spill.intensity = room.spill[1] * lit; room.scene.environmentIntensity = PROBE * (.035 + .965 * lit); glassMat.uniforms.lampOn.value = room.haze ?? lit; glassMat.uniforms.tint.value.copy(room.tint || tint); glassMat.uniforms.bulbAt.value.copy(room.bulbAt);
+      if ((refog += dt) > .25 && !wiping) { refog = 0; mg.fillStyle = room.steaming ? mistColor(.014) : 'rgba(0,0,0,.02)'; mg.fillRect(0, 0, mask.width, mask.height); maskTex.needsUpdate = true; }
       rainMat.uniforms.time.value = glassMat.uniforms.time.value = time; rain.visible = splash.visible = weather.pour.value > .03; rainGeo.instanceCount = Math.round(RAIN * Math.min(1, weather.pour.value)); splashGeo.instanceCount = Math.round(60 * Math.min(1, weather.pour.value));
       /* 축소본은 두 장면을 다 그린 뒤 한 번만 만든다 */
-      renderer.setRenderTarget(rtScene); renderer.clear(); rtScene.texture.generateMipmaps = false; renderer.render(scene, camera); rtScene.texture.generateMipmaps = true; renderer.render(room.scene, camera);
+      renderer.setRenderTarget(rtScene); renderer.clear(); rtScene.texture.generateMipmaps = false; renderer.render(front.scene, camera); rtScene.texture.generateMipmaps = true; renderer.render(room.scene, camera);
       glassMat.uniforms.vp.value.copy(view.vp); glassMat.uniforms.inv.value.copy(view.inv); glassMat.uniforms.eye.value.copy(camera.position);
       pass(glassMat, rtImage);
     },

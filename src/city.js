@@ -22,7 +22,7 @@ export const WINDOWS = [
   { id: 'aquarium', label: '물고기가 사는 방', x: 6.15, y: -3, w: 1.9, h: 1.3 },
   { id: 'attic', label: '기타 치는 옥탑방', x: 5.35, y: ROOF + 1.35, z: -1.1, w: 1.5, h: 1.1 },
   { id: 'stairs', label: '계단', x: 3.05, y: 0, w: 1, h: 4, holes: [[0, 1.5, .95, 1.15], [0, -1.5, .95, 1.15]] },
-  { id: 'laundry', label: '빨래방', x: -2.1, y: -5.95, w: 5.6, h: 2.2 },
+  { id: 'laundry', label: '빨래방', x: -2.1, y: -5.95, w: 5.6, h: 2.2, enter: true },
 ];
 const holes = w => (w.holes || [[0, 0, w.w, w.h]]).map(([a, b, c, d]) => ({ x: w.x + a, y: w.y + b, z: w.z || 0, w: c, h: d }));
 
@@ -101,7 +101,7 @@ function facade(b) {
   wallWithHoles(b, LEFT, GROUND, RIGHT, ROOF, open);
   for (const [x, r] of [[LEFT, -1], [RIGHT, 1]]) b.plane(x, (ROOF + GROUND) / 2, -4.2, 8.4, ROOF - GROUND, '#ffffff', { ...BRICK, ry: r * Math.PI / 2 }); // 옆벽
   for (const h of WINDOWS.flatMap(holes)) { const shop = h.w > 5, big = !shop && h.w > 1; const own = !h.x && !h.y; if (own) { for (const s of [-1, 1]) { b.box(s * .31, 0, -.115, .036, 1.2, .06, FRAME, { r: .35, m: .2 }); b.box(s * .62, .3, -.115, .58, .026, .05, FRAME, { r: .35, m: .2 }); } }
-    windowFrame(b, h, { panes: own ? 1 : shop ? 4 : 2, sill: !shop, lintel: !shop && !h.z, color: shop ? '#c9cfd0' : FRAME }); }
+    windowFrame(b, h, { panes: own ? 1 : shop ? 3 : 2, sill: !shop, lintel: !shop && !h.z, color: shop ? '#c9cfd0' : FRAME }); }
   for (const h of baths) { windowFrame(b, h, { panes: 1, lintel: false }); const lit = [1, 0, 1, 0, 1][baths.indexOf(h)]; b.plane(h.x, h.y, -.14, h.w - .1, h.h - .1, lit ? '#ffd9a0' : '#1a2430', { p: 7, e: lit ? .55 : .15 }); }
   // 층 띠, 옥상 난간, 기초
   for (const y of [-4.5]) b.box((LEFT + RIGHT) / 2, y, .04, RIGHT - LEFT + .1, .2, .16, '#8d8778', STONE);

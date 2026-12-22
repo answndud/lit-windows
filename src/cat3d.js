@@ -3,16 +3,16 @@ import * as THREE from 'three';
 import { BONES, createMover, rest, weigh } from './catrig.js';
 import { plain } from './surfaces.js';
 
-const ball = (x, y, z, a, b, c) => (px, py, pz) => { const u = (px - x) / a, v = (py - y) / b, w = (pz - z) / c, k = Math.hypot(u, v, w); return (k - 1) * Math.min(a, b, c); };
-const limb = (ax, ay, az, bx, by, bz, r1, r2, flat = 1) => (px, py, pz) => {
+export const ball = (x, y, z, a, b, c) => (px, py, pz) => { const u = (px - x) / a, v = (py - y) / b, w = (pz - z) / c, k = Math.hypot(u, v, w); return (k - 1) * Math.min(a, b, c); };
+export const limb = (ax, ay, az, bx, by, bz, r1, r2, flat = 1) => (px, py, pz) => {
   const dx = bx - ax, dy = by - ay, dz = bz - az, t = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / (dx * dx + dy * dy + dz * dz)));
   return Math.hypot(px - ax - dx * t, py - ay - dy * t, (pz - az - dz * t) / flat) - (r1 + (r2 - r1) * t);
 };
-const blend = (parts, k) => (x, y, z) => { let d = 1; for (const p of parts) { const e = p(x, y, z), h = Math.max(0, k - Math.abs(d - e)) / k; d = Math.min(d, e) - h * h * k * .25; } return d; };
+export const blend = (parts, k) => (x, y, z) => { let d = 1; for (const p of parts) { const e = p(x, y, z), h = Math.max(0, k - Math.abs(d - e)) / k; d = Math.min(d, e) - h * h * k * .25; } return d; };
 const both = f => [f(1), f(-1)];
 
 // 표면이 지나가는 칸마다 점을 하나씩 두고 잇는다 (surface nets)
-function mesh(sdf, min, max, step) {
+export function mesh(sdf, min, max, step) {
   const n = [0, 1, 2].map(i => Math.ceil((max[i] - min[i]) / step) + 1), [nx, ny, nz] = n, f = new Float32Array(nx * ny * nz), id = (x, y, z) => x + nx * (y + ny * z);
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) f[id(x, y, z)] = sdf(min[0] + x * step, min[1] + y * step, min[2] + z * step);
   const cell = new Int32Array(nx * ny * nz).fill(-1), pos = [], index = [];

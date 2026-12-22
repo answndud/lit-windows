@@ -31,7 +31,7 @@ function placeCamera(time) {
   }
   const away = aim(time, trip), next = away < NEARBY; if (next && !inside) freeze(); inside = next;
   if (inside) { camera.position.x -= spot.x; camera.position.y -= spot.y; target.x -= spot.x; target.y -= spot.y; }
-  blend(inside ? spot.x : 0, inside ? spot.y : 0, 0, 0, inside ? Math.min(1, (NEARBY - away) / (NEARBY - 1.01) + 1e-4) : 0); point(trip);
+  blend(inside ? spot.x : 0, inside ? spot.y : 0, 0, 0, inside ? Math.min(1, (NEARBY - away) / (NEARBY - 1.01) + 1e-4) : 0, ...inside && closeup.front.w > 3 ? [2.77, 1.07, 1.9] : []); point(trip);
 }
 function point(trip) { city.state.approach = trip > 0 && closeup ? smooth(trip) ** 2 : 0; camera.updateProjectionMatrix(); camera.lookAt(target); aimCamera(); }
 // 건물 좌표로 카메라를 놓고, 방에서 떨어진 거리(방 앞에 섰을 때의 몇 배)를 돌려준다
@@ -56,7 +56,7 @@ function windowAt(x, y) { // 손가락으로도 누르기 쉽게 최소 44픽셀
 }
 const PHRASE = [659, 784, 880, 784, 659, 587, 523]; let sensor = 0, timers = [];
 function light(id, on, quiet) {
-  lights[id].on = on; if (id !== 'kitchen' && id !== 'plants') buttons.get(id).setAttribute('aria-pressed', on); if (quiet) return; sound.tick(on);
+  lights[id].on = on; if (!WINDOWS.find(w => w.id === id).enter) buttons.get(id).setAttribute('aria-pressed', on); if (quiet) return; sound.tick(on);
   if (id === 'piano' && on) PHRASE.forEach((n, i) => { sound.tone(n / 2, { type: 'triangle', gain: .03, attack: .01, decay: .9, delay: .3 + i * .3 }); });
   if (id === 'stairs' && on) { clearTimeout(sensor); sensor = setTimeout(() => light('stairs', false), 7000); } // 센서등은 저절로 꺼진다
 }
@@ -131,9 +131,9 @@ async function sync() {
     if (phase !== 'overview') { settle(); intro = 1; } phase = 'loading'; tripTo = 0; heat(null); canvas.style.cursor = 'progress'; $('windows').hidden = true;
     try { await loadCloseup(); await closeup.use(want.id); } catch (error) { console.error(error); phase = 'overview'; $('windows').hidden = false; canvas.style.cursor = ''; history.replaceState(null, '', location.pathname); return; }
     canvas.style.cursor = ''; spot = want; if (wanted() !== want) { phase = 'overview'; $('windows').hidden = false; return sync(); }
-    closeup.room.state.lamp = lights[want.id].on; phase = 'moving'; tripTo = 1; sound.indoors(true); sound.tone(160, { gain: .06, decay: .9, to: 70 }); wake();
+    closeup.room.state.lamp = lights[want.id].on; phase = 'moving'; tripTo = 1; sound.indoors(want.id); label(); sound.tone(160, { gain: .06, decay: .9, to: 70 }); wake();
   } else if (want !== spot && phase === 'room') {
-    phase = 'moving'; tripTo = 0; nearTo = 0; light(spot.id, closeup.room.state.lamp, true); closeup.leave(); sound.indoors(false); $('exit').hidden = $('zoom').hidden = $('things').hidden = true; canvas.style.cursor = ''; wake();
+    phase = 'moving'; tripTo = 0; nearTo = 0; light(spot.id, closeup.room.state.lamp, true); closeup.leave(); sound.indoors(null); label(); $('exit').hidden = $('zoom').hidden = $('things').hidden = true; canvas.style.cursor = ''; wake();
   }
 }
 function arrive() {
@@ -197,5 +197,5 @@ function frame(now) {
 resize(); dim.value = 1; placeCamera(clock.value); await city.prepare(); wake();
 if (location.search.includes('perf')) window.app = { stay, moveCat, city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, chase, finish, story: () => ({ step, ending }), skip(s) { ending = s; }, summit() { moveCat(5); stray.place(5); city.seat(false); climb = .999; }, jump() { settle(); intro = 1; } };
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); wake(); if (window.app) app.loaded = true; }, 900);
+  canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); await closeup.load('laundry'); wake(); if (window.app) app.loaded = true; }, 900);
 }));

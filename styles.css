@@ -16,7 +16,7 @@ nav { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max
 #exit { position: fixed; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); }
 .keys button { position: fixed; left: 14px; bottom: 14px; opacity: 0; pointer-events: none; }
 .keys button:focus-visible { opacity: 1; }
-.panel { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); width: min(292px, calc(100vw - 28px)); box-sizing: border-box; padding: 10px 14px 12px 8px; border-radius: 3px; background: #0b0e16e8; }
+.panel { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); width: min(292px, calc(100vw - 28px)); box-sizing: border-box; max-height: calc(100dvh - 84px); overflow-y: auto; padding: 10px 14px 12px 8px; border-radius: 3px; background: #0b0e16e8; }
 .layer { display: grid; grid-template-columns: 76px 1fr; align-items: center; }
 .layer button { padding: 0 8px; background: none; text-align: left; color: #a8a297; }
 .layer button::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 1px; background: #4a4c55; transition: background .2s, box-shadow .2s; }

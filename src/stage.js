@@ -31,15 +31,15 @@ export function pass(material, to) { quad.material = material; renderer.setRende
 export const clockFace = { map: { value: null }, on: { value: 0 } };
 const texel = { value: new THREE.Vector2() }, image = { value: rtImage.texture };
 const finalMat = new THREE.ShaderMaterial({
-  depthTest: false, depthWrite: false, uniforms: { t: image, texel, tBloom: { value: rtBloom.texture }, tGhost: { value: rtGhost.texture }, ghost: { value: 0 }, cross_: { value: 0 }, hole: { value: new THREE.Vector2() }, ghostVP: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, time: clock, aspect: { value: 1 }, dim: { value: 1 }, tClock: clockFace.map, clockOn: clockFace.on }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D t,tBloom,tGhost,tClock; uniform float time,aspect,ghost,dim,cross_,clockOn; uniform vec2 hole; uniform vec2 texel; uniform mat4 ghostVP,inv; uniform vec3 eye;
+  depthTest: false, depthWrite: false, uniforms: { t: image, texel, tBloom: { value: rtBloom.texture }, tGhost: { value: rtGhost.texture }, ghost: { value: 0 }, cross_: { value: 0 }, hole: { value: new THREE.Vector2() }, pane: { value: V(.92, .62, .9) }, ghostVP: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, time: clock, aspect: { value: 1 }, dim: { value: 1 }, tClock: clockFace.map, clockOn: clockFace.on }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D t,tBloom,tGhost,tClock; uniform float time,aspect,ghost,dim,cross_,clockOn; uniform vec2 hole; uniform vec3 pane; uniform vec2 texel; uniform mat4 ghostVP,inv; uniform vec3 eye;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){ vec2 d=vUv-.5; vec3 c=textureLod(t,vUv,0.).rgb; vec3 E=textureLod(t,vUv+vec2(texel.x,0.),0.).rgb,W=textureLod(t,vUv-vec2(texel.x,0.),0.).rgb,N=textureLod(t,vUv+vec2(0.,texel.y),0.).rgb,S=textureLod(t,vUv-vec2(0.,texel.y),0.).rgb;
  vec3 L=vec3(.3,.59,.11); vec4 l=sqrt(vec4(dot(E,L),dot(W,L),dot(N,L),dot(S,L))); float m=sqrt(dot(c,L)),hi=max(m,max(max(l.x,l.y),max(l.z,l.w))),low=min(m,min(min(l.x,l.y),min(l.z,l.w)));
  float edge=smoothstep(.1,.28,(hi-low)/(hi+.08)); vec2 sl=vec2(l.x-l.y,l.z-l.w); vec2 dr=vec2(-sl.y,sl.x)/(max(abs(sl.x),abs(sl.y))+1e-4)*texel; vec3 along=(textureLod(t,vUv+dr*.5,0.).rgb+textureLod(t,vUv-dr*.5,0.).rgb+textureLod(t,vUv+dr*1.5,0.).rgb+textureLod(t,vUv-dr*1.5,0.).rgb)*.25;
  vec3 lo=(E+W+N+S)*.25; vec3 sharp=max(vec3(0.),c+clamp((c-lo)*.5,-.12*lo-.004,.12*lo+.004)); c=mix(sharp,along,edge*.8); vec3 b=texture2D(tBloom,vUv).rgb; c=mix(c,b,.13);
- if(ghost>.5){ vec4 f=inv*vec4(vUv*2.-1.,1.,1.); vec3 dir=f.xyz/f.w-eye,h=eye-dir*eye.z/dir.z; vec2 o=h.xy-hole; if(abs(o.x)<.92&&abs(o.y)<.62) h=eye-dir*(eye.z+.9)/dir.z; vec4 q=ghostVP*vec4(h,1.); vec2 g=q.xy/q.w*.5+.5; const float soft=.03; vec2 e=smoothstep(vec2(0.),vec2(soft),g)*smoothstep(vec2(0.),vec2(soft),1.-g);
-  float r=min(1.,length(o/vec2(3.,2.2))),fine=smoothstep(r*.45,r*.45+.55,cross_),tone=smoothstep(0.,1.,cross_); vec2 k=vec2(fine,tone); k=(1.-k)*e.x*e.y;
+ if(ghost>.5){ vec4 f=inv*vec4(vUv*2.-1.,1.,1.); vec3 dir=f.xyz/f.w-eye,h=eye-dir*eye.z/dir.z; vec2 o=h.xy-hole; if(abs(o.x)<pane.x&&abs(o.y)<pane.y) h=eye-dir*(eye.z+pane.z)/dir.z; vec4 q=ghostVP*vec4(h,1.); vec2 g=q.xy/q.w*.5+.5; const float soft=.03; vec2 e=smoothstep(vec2(0.),vec2(soft),g)*smoothstep(vec2(0.),vec2(soft),1.-g);
+  float r=min(1.,length(o/(pane.xy*vec2(1.6,1.8)+vec2(1.5,1.1)))),fine=smoothstep(r*.45,r*.45+.55,cross_),tone=smoothstep(0.,1.,cross_); vec2 k=vec2(fine,tone); k=(1.-k)*e.x*e.y;
   vec3 A=textureLod(tGhost,g,0.).rgb,lowA=textureLod(tGhost,g,5.).rgb+.004,lowB=textureLod(t,vUv,5.).rgb+.004; c=exp(mix(log(lowB),log(lowA),k.y))*mix(min(c/lowB,vec3(12.)),min(A/lowA,vec3(12.)),k.x); }
  // 시계: 넓은 밝기만 회색으로 옮기고 벽돌결, 빗줄기, 창틀 같은 잔무늬는 그대로 남긴다
  if(clockOn>.001){ vec2 q=d*vec2(aspect,1.)/min(.86*aspect,.62)*vec2(1.,3.2)+.5; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ float ink=texture2D(tClock,q).r,shade=textureLod(tClock,q,5.).r; vec3 low=textureLod(t,vUv,4.).rgb+.003,fine=clamp(c/low,.35,2.2); float l=dot(low,L); vec3 grey=vec3(.30,.31,.33)*(.62+.38*smoothstep(0.,.35,l))*mix(vec3(1.),fine,.55); c*=1.-.42*shade*clockOn*smoothstep(.03,.4,l); c=mix(c,grey,ink*.62*clockOn); } }
@@ -60,7 +60,8 @@ export function present() { pass(bloomMat, rtBloom); finalMat.uniforms.inv.value
 const frozen = new THREE.Matrix4(), shift = new THREE.Matrix4(), F = finalMat.uniforms;
 export function freeze() { pass(copyMat, rtGhost); frozen.copy(view.vp); F.ghost.value = 1; }
 // amount: 가까운 장면으로 넘어간 정도(0~1), (hx, hy): 지금 좌표에서 창문 가운데
-export function blend(x, y, hx, hy, amount) { F.ghostVP.value.copy(frozen).multiply(shift.makeTranslation(x, y, 0)); F.hole.value.set(hx, hy); F.cross_.value = amount; if (amount <= 0) F.ghost.value = 0; }
+// pane: 유리의 반폭, 반높이, 유리 안쪽 그림을 놓을 깊이
+export function blend(x, y, hx, hy, amount, w = .92, h = .62, deep = .9) { F.pane.value.set(w, h, deep); F.ghostVP.value.copy(frozen).multiply(shift.makeTranslation(x, y, 0)); F.hole.value.set(hx, hy); F.cross_.value = amount; if (amount <= 0) F.ghost.value = 0; }
 export const dim = finalMat.uniforms.dim;
 
 /* ---------- 화면 크기: 그림은 예산 안의 해상도로 그리고 화면에는 선명하게 키운다 ---------- */
