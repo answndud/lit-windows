@@ -9,8 +9,8 @@ export const rnd = random(11);
 export const WIN = { w: 1.9, h: 1.3 }; // 창문 구멍 (미터). 벽 앞면이 z = 0
 const scene = new THREE.Scene(); // 보통 창문의 바깥쪽. 방 안은 방마다 따로 두어, 서로 닿지 않는 조명은 계산하지 않는다
 // 방마다 다른 바깥 장식
-const trims = { kitchen: new THREE.Group(), plants: new THREE.Group() };
-scene.add(trims.kitchen, trims.plants);
+const trims = { kitchen: new THREE.Group(), plants: new THREE.Group(), space: new THREE.Group(), aquarium: new THREE.Group() };
+scene.add(...Object.values(trims));
 
 /* ---------- 밤 골목이 비치는 환경 ---------- */
 {
@@ -351,7 +351,16 @@ for (const s of [-1, 1]) {
 }
 for (const x of [-0.31, 0.31]) box(0.036, WIN.h - 0.1, 0.06, M.frame, x, 0, FZ + 0.005, 0.006, trims.kitchen);
 for (const x of [-0.62, 0.62]) box(0.58, 0.026, 0.05, M.frame, x, 0.3, FZ + 0.005, 0.005, trims.kitchen);
-box(0.045, WIN.h - 0.1, 0.06, M.frame, 0, 0, FZ + 0.005, 0.006, trims.plants);
+for (const k of ['plants', 'space', 'aquarium']) box(0.045, WIN.h - 0.1, 0.06, M.frame, 0, 0, FZ + 0.005, 0.006, trims[k]);
+// 건물 오른쪽 줄의 창문 옆에는 노란 가스관이 지나간다
+const gas = std({ ...metalSurface, map: null, color: '#a8791c', metalness: 0.2 });
+for (const k of ['space', 'aquarium']) {
+  add(new THREE.CylinderGeometry(0.034, 0.034, 14, 24), gas, -1.42, 0, 0.07, trims[k]);
+  for (const y of [-1.9, -0.45, 1.05]) {
+    add(new THREE.CylinderGeometry(0.043, 0.043, 0.07, 24), gas, -1.42, y, 0.07, trims[k]);
+    box(0.13, 0.024, 0.012, M.iron, -1.42, y, 0.012, 0.003, trims[k]);
+  }
+}
 const sill = box(WIN.w + 0.22, 0.075, 0.34, M.stone, 0, -WIN.h / 2 - 0.04, 0.03, 0.012);
 sill.rotation.x = 0.05;
 {
@@ -398,7 +407,7 @@ street.position.set(-3.6, 2.9, 1.25);
 street.target.position.set(0.4, -0.4, 0);
 scene.add(street, street.target);
 street.castShadow = true;
-street.shadow.mapSize.set(2048, 2048);
+street.shadow.mapSize.setScalar(small ? 1024 : 2048);
 street.shadow.bias = -0.0004;
 street.shadow.normalBias = 0.006;
 street.shadow.radius = 3;
@@ -409,7 +418,7 @@ scene.add(moon);
 
 await breathe();
 /* 빗줄기 */
-const RAIN = 520,
+const RAIN = small ? 340 : 520,
   rainGeo = new THREE.InstancedBufferGeometry();
 {
   const p = new THREE.PlaneGeometry(1, 1);
@@ -511,9 +520,8 @@ aircon(1.55, -1.15, trims.plants);
   box(0.74, 0.075, 0.24, M.stone, x, -0.15, 0.06, 0.01, T);
   add(new THREE.CylinderGeometry(0.035, 0.035, 14, 20), M.pipe, -1.85, 0, 0.07, T);
 }
-fuse(trims.kitchen);
-fuse(trims.plants);
-fuse(scene, [trims.kitchen, trims.plants, rain, splash]);
+for (const k in trims) fuse(trims[k]);
+fuse(scene, [...Object.values(trims), rain, splash]);
 
 /* ---------- 유리: 장면을 먼저 그린 뒤 물방울로 굴절시킨다 ---------- */
 const mask = document.createElement('canvas');
@@ -578,7 +586,7 @@ void main(){
   vec2 off=n*vec2(.05,.05); // 볼록 렌즈처럼 뒤집혀 보인다
   vec2 suv=clamp(vUv+off*drop,.002,.998);
   float lod=mix(.0,5.2,fog);
-  int taps=fog>.05?5:1; vec3 c=vec3(0.); float tot=0.; float sp=exp2(lod)*.62; float rot=h3(gl_FragCoord.xy).x*6.283;
+  int taps=fog>.05?${small ? 3 : 5}:1; vec3 c=vec3(0.); float tot=0.; float sp=exp2(lod)*.62; float rot=h3(gl_FragCoord.xy).x*6.283;
   for(int i=0;i<taps;i++){ float a=rot+float(i)*2.4; float r=sqrt(float(i)/float(taps)); vec2 o=vec2(cos(a),sin(a))*r*sp*texel; c+=textureLod(tScene,clamp(suv+o,.002,.998),max(0.,lod-1.)).rgb; tot++; } c/=tot;
   vec3 haze=textureLod(tScene,vUv,6.5).rgb;
   c=mix(c,haze*.75+vec3(.05,.045,.05),fog*.36);
@@ -612,7 +620,7 @@ const HOUSE = {
 function beadsFor(front) {
   // 유리 크기마다 물방울 그림을 한 번 만들어 둔다
   if (front.beads) return front.beads;
-  const t = new THREE.WebGLRenderTarget(2048, front.w > 3 ? 804 : 1400, {
+  const t = new THREE.WebGLRenderTarget(small ? 1024 : 2048, (front.w > 3 ? 804 : 1400) / (small ? 2 : 1), {
     type: THREE.HalfFloatType,
     depthBuffer: false,
     generateMipmaps: true,
@@ -651,13 +659,20 @@ const paneUV = e => {
 let front = HOUSE;
 export const FOV = 34;
 const pose = { position: V(0, 0, 0), target: V(0, 0, 0) },
-  SOURCES = { kitchen: () => import('./kitchen.js'), plants: () => import('./greenhouse.js'), laundry: () => import('./laundry.js') };
+  SOURCES = {
+    kitchen: () => import('./kitchen.js'),
+    plants: () => import('./greenhouse.js'),
+    laundry: () => import('./laundry.js'),
+    space: () => import('./space.js'),
+    aquarium: () => import('./aquarium.js'),
+  };
 
 export function createWindow(sound, canvas) {
   const rooms = new Map(),
     built = new Map();
   let room = null,
     dist = 4,
+    guest = null, // 창턱에 앉은 고양이를 움직이는 함수
     span = 0, // span: 화면이 유리보다 좁을 때 좌우로 옮겨 볼 수 있는 거리
     wiping = null,
     moved = 0,
@@ -679,7 +694,7 @@ export function createWindow(sound, canvas) {
   };
   /* 방 안 물건끼리 서로를 비추게 한다: 방 가운데서 둘러본 모습을 두 번 담아 간접광으로 쓴다 */
   async function gatherLight(r) {
-    const rt = new THREE.WebGLCubeRenderTarget(256, {
+    const rt = new THREE.WebGLCubeRenderTarget(small ? 128 : 256, {
         type: THREE.HalfFloatType,
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
@@ -799,7 +814,7 @@ export function createWindow(sound, canvas) {
     pose(look, near, time) {
       const n = near * near * (3 - 2 * near),
         d = dist * (1 - n * 0.56),
-        [nx, ny] = front.near || [0.12, -0.08],
+        [nx, ny] = room?.near || front.near || [0.12, -0.08],
         pan = look.x * span * (1 - n);
       pose.position.set(
         pan + look.x * 0.66 + Math.sin(time * 0.21) * 0.06,
@@ -808,6 +823,24 @@ export function createWindow(sound, canvas) {
       );
       pose.target.set(pan + look.x * 0.07 + n * nx, (front.level ?? -0.02) * (1 - n) - look.y * 0.03 + n * ny, -0.35);
       return pose;
+    },
+    // 바깥 창턱의 (x, y, z)에 고양이를 앉힌다. 부르지 않으면 없다
+    async sit(at, angle) {
+      guest = built.get('kitchen')?.visit(scene, at, angle) || null;
+      room.guest = !!guest;
+      street.shadow.needsUpdate = true;
+      const back = renderer.getRenderTarget();
+      renderer.setRenderTarget(rtScene);
+      const job = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(back);
+      await job;
+    },
+    // 방에서 다 물러난 뒤 고양이를 치운다
+    clear() {
+      if (!guest) return;
+      guest = null;
+      room.guest = false;
+      built.get('kitchen').visit(null);
     },
     leave() {
       wiping = null;
@@ -857,6 +890,7 @@ export function createWindow(sound, canvas) {
       room.update(time, k => 1 - Math.exp(-dt * k), dt);
       const lit = room.lamp;
       front.update?.(lit, time);
+      guest?.(time, dt);
       if (room.spill) spill.intensity = room.spill[1] * lit;
       room.scene.environmentIntensity = PROBE * (0.035 + 0.965 * lit);
       glassMat.uniforms.lampOn.value = room.haze ?? lit;

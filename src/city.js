@@ -18,12 +18,12 @@ export const WINDOWS = [
   { id: 'kitchen', label: '부엌', x: 0, y: 0, w: 1.9, h: 1.3, enter: true },
   { id: 'plants', label: '식물이 가득한 방', x: -3.6, y: 3, w: 1.9, h: 1.3, enter: true },
   { id: 'desk', label: '책 읽는 방', x: 0, y: 3, w: 1.9, h: 1.3 },
-  { id: 'space', label: '우주를 꿈꾸는 방', x: 6.15, y: 3, w: 1.9, h: 1.3 },
+  { id: 'space', label: '우주를 꿈꾸는 방', x: 6.15, y: 3, w: 1.9, h: 1.3, enter: true },
   { id: 'tv', label: '텔레비전 보는 방', x: -3.6, y: 0, w: 1.9, h: 1.3 },
   { id: 'piano', label: '피아노 치는 방', x: 6.15, y: 0, w: 1.9, h: 1.3, balcony: true },
   { id: 'birthday', label: '생일 파티 하는 방', x: -3.6, y: -3, w: 1.9, h: 1.3, grille: true },
   { id: 'dancer', label: '커튼 뒤에서 춤추는 방', x: 0, y: -3, w: 1.9, h: 1.3, grille: true },
-  { id: 'aquarium', label: '물고기가 사는 방', x: 6.15, y: -3, w: 1.9, h: 1.3 },
+  { id: 'aquarium', label: '물고기가 사는 방', x: 6.15, y: -3, w: 1.9, h: 1.3, enter: true },
   { id: 'attic', label: '기타 치는 옥탑방', x: 5.35, y: ROOF + 1.35, z: -1.1, w: 1.5, h: 1.1 },
   {
     id: 'stairs',
@@ -1246,7 +1246,7 @@ void main(){ float f=seed.x,near=sqrt(f); vec3 p=cameraPosition+position*120.-(c
   camera.layers.enable(3);
 
   /* ---------- 하늘, 안개, 빛기둥 ---------- */
-  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: small ? 2 : 4 });
   rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const air = new THREE.ShaderMaterial({
     depthTest: false,
@@ -1376,7 +1376,7 @@ void main(){ vec4 b=texture2D(t,vUv); vec3 c=min(b.rgb,vec3(30.)); float z=textu
         m.rotation.z = time * (7 + i * 1.7);
       });
       /* 거울: 두 장면에 한 번이면 충분하다 */
-      if (!(frame++ % 2)) {
+      if (!(frame++ % (small ? 4 : 2))) {
         mirrorCam.position.set(camera.position.x, 2 * GROUND - camera.position.y, camera.position.z);
         tmp.set(lookAt.x, 2 * GROUND - lookAt.y, lookAt.z);
         mirrorCam.up.set(0, -1, 0);

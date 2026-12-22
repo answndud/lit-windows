@@ -14,6 +14,7 @@ import {
   blend,
   renderer,
   resize,
+  small,
   tune,
 } from './stage.js';
 import { WINDOWS, createCity } from './city.js';
@@ -491,6 +492,7 @@ function loadCloseup() {
       throw error;
     }));
 }
+const tmpSpot = V(0, 0, 0);
 async function sync() {
   if (stay.on && wanted() !== (phase === 'room' ? spot : null)) stay.stop(); // 틀어 두던 중에 뒤로 가기를 누른 경우
   const want = wanted();
@@ -501,12 +503,23 @@ async function sync() {
     }
     phase = 'loading';
     tripTo = 0;
-    heat(null);
+    heat(want); // 준비하는 동안 그 창문이 밝아져 있다
     canvas.style.cursor = 'progress';
     $('windows').hidden = true;
     try {
       await loadCloseup();
       await closeup.use(want.id);
+      // 고양이가 이 창턱에 앉아 있으면 가까이에서도 그대로 앉아 있다
+      const c = stray.root.position;
+      if (
+        step > 0 &&
+        step < 5 &&
+        !stray.busy &&
+        Math.abs(c.x - want.x) < want.w / 2 &&
+        Math.abs(c.y + 0.65 - want.y) < 0.8 &&
+        want.id !== 'kitchen'
+      )
+        await closeup.sit(c.clone().sub(tmpSpot.set(want.x, want.y, 0)), stray.root.rotation.y);
     } catch (error) {
       console.warn(error);
       notice('창문 안을 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
@@ -517,6 +530,7 @@ async function sync() {
       return;
     }
     canvas.style.cursor = '';
+    heat(null);
     spot = want;
     if (wanted() !== want) {
       phase = 'overview';
@@ -573,6 +587,7 @@ function arrive() {
     $('exit').focus({ preventScroll: true, focusVisible: false });
   } else {
     phase = 'overview';
+    closeup.clear();
     near = 0;
     $('windows').hidden = false;
     buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false });
@@ -846,8 +861,16 @@ requestAnimationFrame(() =>
       try {
         await loadCloseup();
         await closeup.load('kitchen');
-        await closeup.load('plants');
-        await closeup.load('laundry');
+        // 휴대폰은 메모리를 아끼려고 파일만 받아 두고, 방은 들어갈 때 만든다
+        for (const id of ['plants', 'laundry', 'space', 'aquarium'])
+          if (small)
+            document.head.append(
+              Object.assign(document.createElement('link'), {
+                rel: 'modulepreload',
+                href: `./src/${id === 'plants' ? 'greenhouse' : id}.js`,
+              }),
+            );
+          else await closeup.load(id);
       } catch (error) {
         console.warn(error);
         return;

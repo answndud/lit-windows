@@ -35,7 +35,13 @@ export function fbm(u, v, cells, octaves, seed = 0) {
   return sum / total;
 }
 // height(u,v) → 요철, look(u,v,h) → [r,g,b,거칠기] (모두 0~1)
+// 휴대폰에서는 화면이 작아 반 크기로도 같아 보인다
+const half = Math.min(innerWidth, innerHeight) < 700;
 export function surface(size, strength, height, look) {
+  if (half && size > 128) {
+    size /= 2;
+    strength /= 2;
+  }
   const h = new Float32Array(size * size),
     normal = new Uint8Array(size * size * 4),
     color = new Uint8Array(size * size * 4),

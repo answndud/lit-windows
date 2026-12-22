@@ -138,7 +138,7 @@ export function blend(x, y, hx, hy, amount, w = 0.92, h = 0.62, deep = 0.9) {
 export const dim = finalMat.uniforms.dim;
 
 /* ---------- 화면 크기: 그림은 예산 안의 해상도로 그리고 화면에는 선명하게 키운다 ---------- */
-const BUDGET = small ? 620e3 : 1300e3,
+const BUDGET = small ? 440e3 : 1300e3,
   sized = [];
 let scale = 0,
   pace = { sum: 0, n: 0 };
@@ -158,7 +158,7 @@ function apply() {
   for (const f of sized) f(W, H);
 }
 export function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 2 : 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.75 : 1.5));
   renderer.setSize(innerWidth, innerHeight, false);
   scale = top();
   camera.aspect = innerWidth / innerHeight;

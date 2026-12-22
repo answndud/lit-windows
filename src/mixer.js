@@ -47,7 +47,7 @@ export function createMixer(sound, opener, panel) {
     for (const { l, row, name, range } of rows) {
       const on = sound.on && l.on && !l.failed;
       row.classList.toggle('failed', sound.on && l.on && !!l.failed);
-      row.hidden = !!l.place && l.place !== sound.inside;
+      row.hidden = !!l.place && !l.place.includes(sound.inside);
       row.classList.toggle('on', on);
       name.setAttribute('aria-pressed', on);
       range.value = l.volume * 100;

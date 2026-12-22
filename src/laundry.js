@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ball, blend, limb, mesh } from './cat3d.js';
 import { noise, surface } from './surfaces.js';
-import { NOISE, V, breathe, clock, random } from './stage.js';
+import { NOISE, V, breathe, clock, random, small } from './stage.js';
 import { add, box, fuse, lathe, layBricks, moreRain, outer, rod, roomMaterials, std, tube } from './window.js';
 
 const M = roomMaterials(),
@@ -199,7 +199,7 @@ void main(){ vec3 d=normalize(w-cameraPosition),o=vec3(p,0.); float R2=dot(p,p);
   vec3 mc=vec3(.03*sin(time*.7),.03+.035*sin(time*.9),-.62); vec3 oc=o-mc; float B=dot(oc,d),C=dot(oc,oc)-.62*.62,E=B*B-C; float halo=exp(-max(0.,sqrt(max(0.,C+.3844-B*B))-.62)*3.2); c+=vec3(.62,.76,1.)*halo*(.05+.55*moonlight);
   if(E>0.){ vec3 n=(oc+d*(-B-sqrt(E)))/.62; vec3 m=n; m.xz=rot(k.x*.35)*m.xz; m.xy=rot(.4)*m.xy; float sea=smoothstep(.46,.62,n3(m*1.7+3.)),pit=n3(m*7.),fine=n3(m*17.); float cr=0.; for(int i=0;i<7;i++){ vec3 s=normalize(h3(vec2(float(i),5.))-.5); float r=.10+.13*h3(vec2(float(i),9.)).x,l=length(m-s); cr+=smoothstep(r,r*.86,l)*-.16+smoothstep(.035,.0,abs(l-r))*.30; } float shade=.62+.38*max(0.,dot(n,normalize(vec3(.25,.45,.85)))); vec3 mt=vec3(1.,.96,.86)*(1.-.42*sea)*(.76+.32*pit+.14*fine+cr)*shade; float edge=smoothstep(0.,.10,E); c=mix(c,mt*(.52*lit+.06+1.75*moonlight),edge); }
   water=-.60+.03*sin(h.x*5.+time*2.); }
- else { float tt=0.,id=0.; bool hit=false; vec3 q3; for(int i=0;i<22;i++){ q3=o+d*tt; float e=cloth(q3,id); if(e<.012){ hit=true; break; } tt+=e*.8; if(tt>t) break; }
+ else { float tt=0.,id=0.; bool hit=false; vec3 q3; for(int i=0;i<${small ? 14 : 22};i++){ q3=o+d*tt; float e=cloth(q3,id); if(e<.012){ hit=true; break; } tt+=e*.8; if(tt>t) break; }
   if(hit){ float j; vec2 e=vec2(.03,0.); float f=cloth(q3,j); vec3 n=normalize(vec3(cloth(q3+e.xyy,j)-f,cloth(q3+e.yxy,j)-f,cloth(q3+e.yyx,j)-f)+1e-5); float pick=fract(k.z*5.3+id*.383); vec3 dye=pick<.2?vec3(.50,.10,.07):pick<.38?vec3(.62,.58,.50):pick<.55?vec3(.08,.17,.34):pick<.7?vec3(.58,.33,.06):pick<.85?vec3(.16,.30,.26):vec3(.28,.17,.36); if(fract(pick*9.)>.6) dye=mix(dye,vec3(.62,.6,.55),smoothstep(.35,.45,abs(fract((q3.x+q3.y)*5.)-.5))); float df=.30+.9*max(0.,dot(n,normalize(vec3(.1,.65,.75)))); c=dye*df*exp(q3.z*.55)*light*1.15; h=q3; } }
  float wet=smoothstep(.02,-.02,p.y-water)*k.y; c=mix(c,c*vec3(.62,.86,.95)+vec3(.02,.05,.06)*light,wet*.65); float suds=vn(vec2(p.x*9.+k.x*.4,p.y*13.))*.6+vn(p*27.+k.x)*.4; float foam=smoothstep(.16,.0,abs(p.y-water-.03))*smoothstep(.30,.62,suds)*k.y; c=mix(c,vec3(.80,.86,.90)*(.10+.80*lit+(moon>.5?.55*moonlight:0.)),foam*.85);
  // 볼록한 유리문
@@ -540,7 +540,7 @@ const point = (color, x, y, z, reach) => {
 };
 const bulb = point('#eef7ff', 0.1, TOP - 0.16, -1.45, 9);
 bulb.castShadow = true;
-bulb.shadow.mapSize.set(1024, 1024);
+bulb.shadow.mapSize.setScalar(small ? 512 : 1024);
 bulb.shadow.bias = -0.002;
 bulb.shadow.normalBias = 0.02;
 bulb.shadow.radius = 7;
@@ -824,7 +824,7 @@ export function createRoom(sound) {
       blow(V(d.x, d.y + 0.1, FACE + 0.15), 3);
     }
   };
-  const small = drums.map((d, i) => i).filter(i => !drums[i].moon);
+  const minor = drums.map((d, i) => i).filter(i => !drums[i].moon);
   let turn = 0;
   return {
     scene,
@@ -851,7 +851,7 @@ export function createRoom(sound) {
       ['lamp', 0, TOP - 0.06, -1.5, 2.9, 0.1, 0.2],
       ['sleeper', PX, SEAT + 0.36, BZ, 0.24, 0.38, 0.2],
       ['moon', BIG, moonAt.cy, FACE - 0.3, 0.36, 0.9, 0.32],
-      ...small.map(i => [`w${i}`, drums[i].x, drums[i].cy, FACE - 0.3, 0.36, 0.45, 0.32]),
+      ...minor.map(i => [`w${i}`, drums[i].x, drums[i].cy, FACE - 0.3, 0.36, 0.45, 0.32]),
     ],
     labels: { lamp: '전등 켜고 끄기', washer: '세탁기 돌리기', moon: '큰 세탁기 두드리기', sleeper: '졸고 있는 사람 깨우기' },
     acts: {
@@ -864,7 +864,7 @@ export function createRoom(sound) {
         }
       },
       washer() {
-        toggle(small[(turn++ * 5) % small.length]);
+        toggle(minor[(turn++ * 5) % minor.length]);
       },
       moon() {
         state.knock = clock.value;
@@ -878,7 +878,7 @@ export function createRoom(sound) {
         sound.puff(900, { gain: 0.03, decay: 0.16, q: 0.8 });
         sound.tone(300, { type: 'triangle', gain: 0.014, attack: 0.04, decay: 0.16, to: 380, delay: 0.12 });
       },
-      ...Object.fromEntries(small.map(i => [`w${i}`, () => toggle(i)])),
+      ...Object.fromEntries(minor.map(i => [`w${i}`, () => toggle(i)])),
     },
     // 빈 곳을 누르면 그 자리에서 비눗방울이 난다
     anywhere(ray) {

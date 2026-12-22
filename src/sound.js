@@ -14,8 +14,14 @@ export const LAYERS = [
     once: true,
   },
   { id: 'wind', name: '바람', volume: 0.5, on: false, gain: 2.8, files: ['wind-1', 'wind-2'], outside: true },
-  { id: 'music', name: '음악', volume: 0.5, on: true, gain: 1, files: [], place: 'laundry' }, // place: 그 방 안에서만 들린다
+  { id: 'music', name: '음악', volume: 0.5, on: true, gain: 1, files: [], place: ['laundry', 'space', 'aquarium'] }, // place: 그 방 안에서만 들린다
 ];
+const ambient = id => async (ac, output) => (await import('./ambient.js')).createAmbient(ac, output, id),
+  MUSIC = {
+    laundry: async (ac, output) => (await import('./music.js')).createMusic(ac, output),
+    space: ambient('space'),
+    aquarium: ambient('aquarium'),
+  };
 const FADE = 5,
   between = (a, b) => a + Math.random() * (b - a);
 const RISE = Float32Array.from({ length: 65 }, (_, i) => Math.sin(((i / 64) * Math.PI) / 2)),
@@ -24,6 +30,7 @@ const RISE = Float32Array.from({ length: 65 }, (_, i) => Math.sin(((i / 64) * Ma
 export function createSound() {
   let ac = null,
     music = null,
+    tunes = new Map(),
     dark = false,
     master,
     guard,
@@ -174,15 +181,19 @@ export function createSound() {
   async function perform(l) {
     // 음악은 그 방에 있는 동안에만 연주한다
     l.bus.gain.setTargetAtTime(l.volume ** 1.6 * l.gain, ac.currentTime, 0.25);
-    if (!(on && l.on && l.volume > 0 && inside === l.place)) return music?.stop();
+    const room = inside,
+      wanted = () => on && l.on && l.volume > 0 && inside === room && l.place.includes(room);
+    for (const [id, tune] of tunes) if (id !== room || !wanted()) tune.stop();
+    if (!wanted()) return;
     try {
-      const { createMusic } = await import('./music.js');
-      music ??= createMusic(ac, l.bus);
+      const tune = tunes.get(room) || (await MUSIC[room](ac, l.bus));
+      if (!tunes.has(room)) tunes.set(room, tune);
+      if (!wanted()) return;
+      music = tunes.get(room);
     } catch (error) {
       console.error(error);
       return;
     }
-    if (!(on && l.on && l.volume > 0 && inside === l.place)) return;
     music.night = dark;
     music.play();
   }

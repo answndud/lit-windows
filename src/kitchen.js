@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { fbm } from './surfaces.js';
 import { createCat } from './cat3d.js';
-import { V, clock } from './stage.js';
+import { V, clock, small } from './stage.js';
 import { WIN, add, box, fuse, lathe, phy, rnd, rod, roomMaterials, std, tube } from './window.js';
 
 const M = roomMaterials(),
@@ -202,7 +202,7 @@ rod(V(1.4, 0.1, D + 0.78), V(1.4, -0.35, D + 0.78), 0.012, M.steel, room);
 box(WIN.w + 0.3, 0.03, 0.34, M.wood, 0, -0.585, -0.35, 0.008, inside_);
 const SEAT = V(0.56, -0.571, -0.345),
   FACING = 0.22,
-  { cat, eye, mover, wear } = createCat(14, 1.22),
+  { cat, eye, mover, wear } = createCat(small ? 9 : 14, 1.22),
   manner = { look: 0, nod: 0, bend: 0 };
 mover.stand(SEAT, FACING);
 wear(mover.bones);
@@ -397,7 +397,21 @@ export function createRoom(sound) {
       bulb.shadow.needsUpdate = true;
       this.onGone?.();
     },
+    // 밖에 나온 고양이가 다른 방 창턱에 앉아 있을 때, 그 창문 앞에서도 같은 고양이를 보여 준다. to가 없으면 부엌으로 돌려놓는다
+    visit(to, at, angle) {
+      if (state.cat) return null;
+      (to || inside_).add(cat);
+      cat.visible = !!to;
+      if (!to) return null;
+      mover.stand(at, angle);
+      wear(mover.bones);
+      return (time, dt) => {
+        wear(mover.update(dt, { look: Math.sin(time * 0.4) * 0.5 * Math.max(0, Math.sin(time * 0.19)), nod: 0, bend: 0 }));
+        eye.uniforms.open.value = time % 4.3 < 0.13 ? 0.05 : 1;
+      };
+    },
     comeHome() {
+      inside_.add(cat);
       state.cat = cat.visible = true;
       state.flee = 0;
       mover.stand(SEAT, FACING);
