@@ -1,5 +1,7 @@
 // 비 오는 밤의 골목: 벽돌 빌라, 옥탑, 1층 빨래방, 전봇대, 이웃 건물, 젖은 바닥. 앞벽이 z = 0이고 부엌 창문이 원점이다.
 import * as THREE from 'three';
+import { catHead, catSkin } from './cat3d.js';
+import { createMover } from './catrig.js';
 import { Bag } from './bag.js';
 import { STEMS } from './ivy.js';
 import { LIGHT, createRoom, resident } from './rooms.js';
@@ -28,13 +30,15 @@ const holes = w => (w.holes || [[0, 0, w.w, w.h]]).map(([a, b, c, d]) => ({ x: w
 // 무늬: 1 벽돌, 2 콘크리트, 3 셔터, 4 먼 창문, 5 자판기, 6 타일, 7 우윳빛 유리, 8 흔들리는 잎
 const GLOWS = 18, glowP = Array.from({ length: GLOWS }, () => V(0, 0, 0)), glowC = Array.from({ length: GLOWS }, () => new THREE.Color(0, 0, 0));
 // wave: 옥상에서 번져 나간 불빛의 반지름, waveOn: 그 불빛이 남아 있는 정도, clear: 하늘이 갠 정도
-const shared = { ...weather, wave: { value: 0 }, waveOn: { value: 0 }, waveP: { value: V(5.2, ROOF + 2.9, -.75) }, clear: { value: 0 }, moon: { value: V(0, .3, -1) }, time: clock, still: { value: 0 }, glowP: { value: glowP }, glowC: { value: glowC }, lampP: { value: LAMP }, lampC: { value: new THREE.Color('#ffb066') }, lampOn: { value: 1 }, flash: { value: 0 }, lampVP: { value: new THREE.Matrix4() }, tShadow: { value: null }, tRelief: { value: null }, tBrick: { value: null }, tBrickN: { value: null } };
+const shared = { ...weather, wave: { value: 0 }, waveOn: { value: 0 }, waveP: { value: V(5.2, ROOF + 2.9, -.75) }, clear: { value: 0 }, moon: { value: V(-.15, .47, -1).normalize() }, meteor: { value: -9 }, time: clock, still: { value: 0 }, glowP: { value: glowP }, glowC: { value: glowC }, lampP: { value: LAMP }, lampC: { value: new THREE.Color('#ffb066') }, lampOn: { value: 1 }, flash: { value: 0 }, lampVP: { value: new THREE.Matrix4() }, tShadow: { value: null }, tRelief: { value: null }, tBrick: { value: null }, tBrickN: { value: null } };
 const AREA = { x: -9, y: GROUND, w: 21, h: 16 }; // 벽 요철을 담는 범위
-const cityVertex = `attribute vec4 prop; uniform float time,still,wind; varying vec3 vP,vN,vC; varying vec4 vK; varying vec2 vT;
-void main(){ vec3 q=position; if(prop.z>8.5){ float ph=time*2.1+q.x*2.3,k=prop.w*prop.w*still; q.z+=k*((.04+.22*wind)*sin(ph)+.05*wind*sin(ph*2.7+q.x*9.)+.3*wind); q.x+=k*wind*(.34+.07*sin(ph*1.4)); q.y+=k*wind*.13; } else if(prop.z>7.5){ float ph=q.x*7.+q.y*13.; q.xz+=still*prop.w*(vec2(sin(time*1.3+ph),cos(time*1.7+ph))*(.012+.03*wind)+wind*vec2(.05+.035*sin(time*5.+ph),.02*sin(time*6.3+ph)))+still*prop.w*sin(fract(time*.4+ph)*40.)*exp(-fract(time*.4+ph)*14.)*.02; }
- vec4 w=modelMatrix*vec4(q,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; vC=color; vK=prop; vT=uv; gl_Position=projectionMatrix*viewMatrix*w; }`;
+// clear: 옥상에 오르면 언덕의 집들과 전깃줄(p 10)을 시야 아래로 낮춰 하늘을 튼다
+const cityVertex = `attribute vec4 prop; uniform float time,still,wind,clear; varying vec3 vP,vN,vC; varying vec4 vK; varying vec2 vT;
+void main(){ vec3 q=position; if(prop.z>9.5) q.y-=clear*5.; else if(prop.z>8.5){ float ph=time*2.1+q.x*2.3,k=prop.w*prop.w*still; q.z+=k*((.04+.22*wind)*sin(ph)+.05*wind*sin(ph*2.7+q.x*9.)+.3*wind); q.x+=k*wind*(.34+.07*sin(ph*1.4)); q.y+=k*wind*.13; } else if(prop.z>7.5){ float ph=q.x*7.+q.y*13.; q.xz+=still*prop.w*(vec2(sin(time*1.3+ph),cos(time*1.7+ph))*(.012+.03*wind)+wind*vec2(.05+.035*sin(time*5.+ph),.02*sin(time*6.3+ph)))+still*prop.w*sin(fract(time*.4+ph)*40.)*exp(-fract(time*.4+ph)*14.)*.02; }
+ vec4 w=modelMatrix*vec4(q,1.); if(w.z<-20.) w.y-=clear*(9.+max(0.,-w.z-22.)*.47*(.62+.38*cos(w.x*.032+.5))); vP=w.xyz;
+ vN=mat3(modelMatrix)*normal; vC=color; vK=prop; vT=uv; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const cityFragment = `varying vec3 vP,vN,vC; varying vec4 vK; varying vec2 vT;
-uniform sampler2D tShadow,tRelief,tBrick,tBrickN; uniform mat4 lampVP; uniform vec3 lampP,lampC,glowP[${GLOWS}],glowC[${GLOWS}]; uniform float lampOn,flash,time,wave,waveOn; uniform vec3 waveP;
+uniform sampler2D tShadow,tRelief,tBrick,tBrickN; uniform mat4 lampVP; uniform vec3 lampP,lampC,glowP[${GLOWS}],glowC[${GLOWS}]; uniform float lampOn,flash,time,wave,waveOn,clear; uniform vec3 waveP,moon;
 ${NOISE}${LIGHT}
 void main(){ vec3 N=normalize(vN),W=normalize(cameraPosition-vP),c=vC; if(dot(N,W)<0.) N=-N; float rough=vK.x,e=vK.y,metal=0.; int p=int(vK.z+.5); if(p<8) metal=min(vK.w,1.);
  vec2 wall=vec2(abs(N.x)>.7?vP.z:vP.x,vP.y); float big=vn(vP.xy*.42+vP.z),streak=vn(vec2((vP.x+vP.z)*1.9,vP.y*.13));
@@ -51,12 +55,13 @@ void main(){ vec3 N=normalize(vN),W=normalize(cameraPosition-vP),c=vC; if(dot(N,
  for(int i=0;i<${GLOWS};i++){ vec3 d=glowP[i]-vP; float r2=dot(d,d); if(r2>30.) continue; d*=inversesqrt(r2); float k=max(0.,dot(N,d)*.8+.2),sp=max(0.,dot(R,d)); sp*=sp; sp*=sp; sp*=sp; o+=glowC[i]*(c*(1.-metal)*k+(.05+metal*c)*sp*(1.3-rough)*1.6)/(r2+.12)*(1.-r2/30.); }
  vec3 sky=vec3(.028,.042,.078)*(.75+.5*N.y)+vec3(.05,.032,.018)*max(0.,.4-N.y)*smoothstep(3.,-7.,vP.y); sky+=flash*vec3(.55,.68,1.)*max(0.,dot(N,normalize(vec3(.5,.6,.55))))*.75;
  o+=sky*ao*(c*(1.-metal)*2.2+(.04+metal*c)*(1.-rough)*2.*(1.+2.*pow(1.-max(0.,dot(N,W)),4.)));
+ if(clear>.001){ vec3 high=normalize(moon+vec3(0.,.55,0.)); float edge=clamp(1.-dot(N,W),0.,1.); vec3 light=clear*vec3(.42,.55,.85)*(c*(1.-metal)*(.75*max(0.,dot(N,high))+.12)+(.05+.5*c)*edge*edge*edge*smoothstep(-.3,.6,dot(N,high))*1.3+pow(clamp(dot(R,moon),1e-4,1.),60.)*(1.-rough)*.9); if(light.x>=0.&&light.x<9.) o+=light; }
  o*=mix(.6,1.,ao);
  float far=distance(vP,waveP),lamps=0.; if(waveOn>.001){ float crest=exp(-pow((far-wave)*.55,2.)); o+=c*vec3(1.,.62,.3)*crest*waveOn*1.1; if(p==4){ vec3 k=h3(floor(vP.xy*1.1)+floor(vP.z)+5.); lamps=waveOn*smoothstep(wave,wave-1.5,far+k.x*3.); float unlit=step(e,.2); c=mix(c,mix(vec3(1.,.46,.14),vec3(1.,.74,.42),k.y),unlit*lamps*step(k.z,.88)); e+=lamps*(unlit*(.6+.9*k.y)+.25)+crest*waveOn*.8; } }
  if(p==4){ vec2 q=vT; vec3 k=h3(floor(vP.xy*1.7)+floor(vP.z)); float m=max(smoothstep(.03,.015,abs(q.x-.5)),max(step(.95,max(abs(q.x-.5),abs(q.y-.5))*2.),step(.94,abs(q.y-.5)*2.))); float cur=smoothstep(.02,.0,abs(q.x-.5)-.5+.32*k.x)*(.75+.25*sin(q.x*70.)); o=c*e*(.35+1.1*exp(-4.*length(q-vec2(.3+.4*k.y,.8)))+.25*q.y)*mix(1.,.55,1.-cur)*(1.-m)*(.75+.5*vn(q*vec2(6.,4.)+k.xy*30.)); }
  else if(p==5){ vec2 q=vT*vec2(6.,5.),f=fract(q)-.5; vec3 k=h3(floor(q)+3.); vec3 can=mix(mix(vec3(.9,.12,.08),vec3(.1,.35,.9),step(.35,k.x)),mix(vec3(.95,.7,.1),vec3(.15,.7,.35),step(.5,k.y)),step(.6,k.z)); float b=step(abs(f.x),.26)*step(abs(f.y+.05),.34); o=mix(vec3(.75,.9,1.),can*(1.1-.9*abs(f.x)*2.),b)*(1.-.85*step(.42,abs(f.y)))*e; }
  else if(p==7) o=c*e*(.45+.55*smoothstep(.9,.0,length(vT-vec2(.5,.75))))*(.9+.2*vn(vT*40.)); else o+=c*e;
- gl_FragColor=vec4(o,1.); }`;
+ if(!(dot(o,o)<1e6)) o=vec3(0.); gl_FragColor=vec4(o,1.); }`; // 계산이 깨진 점 하나가 물에 비친 그림 전체를 꺼뜨리지 않게 막는다
 const cityMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexColors: true, uniforms: shared, vertexShader: cityVertex, fragmentShader: cityFragment });
 
 /* ---------- 벽돌 무늬: 다가갔을 때 보이는 진짜 벽돌과 같은 자리에 놓인다 ---------- */
@@ -143,7 +148,7 @@ function alley(b) {
   for (const [y, w] of [[8.4, 2.4], [7.5, 1.8]]) { b.box(px, y, pz, w, .1, .1, '#6a665e', IRON); for (let i = 0; i < 4; i++) b.cyl(px - w / 2 + .1 + i * (w - .2) / 3, y + .13, pz, .035, .05, .17, '#d8d4c8', { r: .3 }); }
   b.cyl(px + .52, 6.35, pz, .27, .27, .85, '#9aa0a0', { r: .5 }); b.cyl(px - .5, 6.35, pz, .27, .27, .85, '#9aa0a0', { r: .5 }); b.box(px, 6.1, pz, 1.2, .08, .12, '#6a665e', IRON); b.box(px + .28, -3.9, pz, .34, .5, .22, '#8a8f8a', { r: .5 }); b.box(px + .02, -5.3, pz + .2, .42, .6, .015, '#e8e0c8', { r: .8 }); b.box(px + .05, -5.7, pz + .205, .36, .5, .012, '#d87a6a', { r: .8, rz: .06 });
   b.tube([[px, 1.3, pz], [px + .8, 1.75, pz + .1], [LAMP.x - .1, 1.6, LAMP.z]], .035, '#6a706c', IRON, 12); b.lathe([[.03, .16], [.1, .13], [.25, -.02], [.24, -.03], [.08, .08]], LAMP.x, 1.42, LAMP.z, '#3a4a46', { r: .4 }); b.ball(LAMP.x, 1.36, LAMP.z, .1, .08, .1, '#ffc078', { e: 0 });
-  const wire = (p, q, sag, r = .014) => b.tube([p, [p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25 - sag * .75, p[2] * .75 + q[2] * .25], [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - sag, (p[2] + q[2]) / 2], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75 - sag * .75, p[2] * .25 + q[2] * .75], q], r, '#0c0d10', { r: .5 }, 26, 4);
+  const wire = (p, q, sag, r = .014) => b.tube([p, [p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25 - sag * .75, p[2] * .75 + q[2] * .25], [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - sag, (p[2] + q[2]) / 2], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75 - sag * .75, p[2] * .25 + q[2] * .75], q], r, '#0c0d10', { r: .5, p: 10 }, 26, 4);
   for (let i = 0; i < 4; i++) { wire([px - 1.1 + i * .73, 8.5, pz], [18 + i * .3, 9.6 + i * .15, -1 + i * .6], 1.1 + i * .12); wire([px - 1.1 + i * .73, 8.5, pz], [-24, 8.8 + i * .2, 5], .8); } for (let i = 0; i < 5; i++) wire([px, 6.7 - i * .22, pz], [16, 5.2 - i * .3 + rnd(), 3.4 - i * .4], 1 + rnd() * .5, .011 + rnd() * .01);
   wire([px, 5.3, pz], [LEFT, 4.3, .05], .35); wire([px, 5.1, pz], [-1.7, ROOF + .6, 0], .6); wire([px, 5.4, pz], [2.7, ROOF + 1.7, -1.4], .7); wire([px, 5, pz], [-12, 3.4, -1], .5); b.at(new THREE.TorusGeometry(.26, .02, 5, 20), px + .14, 4.8, pz + .16, '#0c0d10'); b.at(new THREE.TorusGeometry(.21, .02, 5, 20), px + .17, 4.75, pz + .18, '#0c0d10');
   // 보도와 화분, 자판기, 자전거, 우산꽂이
@@ -173,25 +178,31 @@ function sign(text, w, h, x, y, z, { bg, ink, power = 1.5, vertical, ry = 0 }) {
 /* ---------- 창밖으로 나온 고양이: 자리마다 거쳐 가는 발판이 있다 ---------- */
 export const PERCHES = [[], [[1.72, -.76, .3]], [[4.28, -.11, .12], [7, -.06, .82]], [[6.62, 2.35, .1]], [[4.28, 2.89, .12], [1.78, 2.64, .3]], [[2.6, ROOF + .97, 0], [5.2, ROOF + 2.7, -.75]]];
 function createStray() {
-  const FUR = '#0e0b0c', o = { r: .5 }, root = new THREE.Group(), piece = make => { const b = new Bag(); make(b); const m = b.mesh(cityMat); root.add(m); return m; };
-  const sit = piece(b => { b.ball(0, .1, 0, .1, .11, .095, FUR, o); b.ball(0, .21, .015, .07, .11, .068, FUR, o); for (const s of [-1, 1]) { b.limb([s * .035, .17, .06], [s * .035, .015, .085], .024, .02, FUR, o); b.ball(s * .035, .012, .1, .024, .014, .034, '#cfc4b4', o); } b.ball(0, .34, .04, .072, .062, .068, FUR, o); b.ball(0, .322, .1, .024, .018, .02, '#cfc4b4', o); for (const s of [-1, 1]) b.at(new THREE.ConeGeometry(.028, .07, 5), s * .042, .405, .03, FUR, { rz: -s * .2, r: .5 }); });
-  const eyes = piece(b => { for (const s of [-1, 1]) b.ball(s * .029, .348, .098, .015, .016, .009, '#ffd23a', { e: 3.2 }); });
-  const tail = piece(b => b.tube([[.05, .03, -.05], [.14, .02, -.02], [.2, .05, .03], [.21, .13, .04]], .018, FUR, o, 14, 6));
-  const run = piece(b => { b.limb([-.15, .17, 0], [.13, .2, 0], .075, .068, FUR, o); b.ball(.23, .27, 0, .068, .06, .06, FUR, o); for (const s of [-1, 1]) { b.at(new THREE.ConeGeometry(.026, .065, 5), .21, .33, s * .035, FUR, o); b.limb([.13, .17, s * .04], [.31, .1, s * .04], .026, .018, FUR, o); b.limb([-.15, .15, s * .04], [-.33, .07, s * .04], .034, .018, FUR, o); } b.ball(.286, .285, .035, .012, .014, .012, '#ffd23a', { e: 3 }); b.tube([[-.2, .2, 0], [-.33, .27, 0], [-.45, .26, 0]], .018, FUR, o, 10, 6); });
-  root.scale.setScalar(1.45); root.visible = false; let path = [], t = 0, land = 9, called = -9; const from = V(0, 0, 0), to = V(0, 0, 0);
-  const next = () => { from.copy(root.position); to.set(...path.shift()); t = 0; };
-  return {
-    root, get busy() { return t < 1 && root.visible && to.lengthSq() > 0; }, onLand: null,
-    place(i) { root.visible = i > 0; if (i > 0) { root.position.set(...PERCHES[i].at(-1)); to.copy(root.position); path = []; t = 1; } },
-    go(i) { if (calm.on) return this.place(i); path = PERCHES[i].slice(); next(); },
+  const FUR = '#0e0b0c', PALE = '#cfc4b4', o = { r: .5 }, root = new THREE.Group(), mover = createMover(1.45, 1.2), { body, tail, inverse } = catSkin(.015), b = new Bag(), I = new THREE.Matrix4(); root.scale.setScalar(1.45); root.visible = false;
+  // 가까이에서 보는 고양이와 같은 뼈대를 쓴다. 작게 보이므로 털 없이, 움직일 때만 살을 다시 놓는다
+  b.put(body, I, FUR, o).put(tail, I, FUR, o); const at = Float32Array.from(b.position), up = Float32Array.from(b.normal), join = (k, T) => { const a = body.attributes[k].array, c = tail.attributes[k].array, r = new T(a.length + c.length); r.set(a); r.set(c, a.length); return r; }, bone = join('skinIndex', Uint16Array), weight = join('skinWeight', Float32Array), pale = new THREE.Color(PALE);
+  for (let i = 0; i < at.length; i += 3) if (at[i + 1] < .03 || at[i + 2] > .39 || (at[i + 2] < -.14 && at[i + 1] > .15 && at[i + 1] < .235)) pale.toArray(b.color, i);
+  const skin = b.mesh(cityMat), P = skin.geometry.attributes.position, N = skin.geometry.attributes.normal, mats = inverse.map(() => new THREE.Matrix4()); skin.frustumCulled = false; root.add(skin);
+  const head = new THREE.Group(), face = new Bag(), eyes = new Bag(); head.rotation.order = 'YXZ'; face.put(catHead(.011), I, FUR, o); face.ball(0, -.018, -.05, .024, .016, .02, PALE, o); for (const s of [-1, 1]) eyes.ball(s * .0245, .007, -.052, .013, .014, .01, '#ffd23a', { e: 3.2 }); const lids = eyes.mesh(cityMat); head.add(face.mesh(cityMat), lids); root.add(head);
+  const manner = { look: 0, nod: 0, bend: 0 }; let called = -9, spot = 0;
+  function wear(rig) {
+    root.position.copy(mover.pos); root.rotation.y = mover.yaw; head.position.copy(rig.head.position); head.rotation.set(rig.head.pitch, rig.head.yaw, 0); rig.mats.forEach((m, i) => mats[i].multiplyMatrices(m, inverse[i]));
+    for (let i = 0, k = 0; i < at.length; i += 3, k += 4) { const x = at[i], y = at[i + 1], z = at[i + 2], a = up[i], c = up[i + 1], d = up[i + 2]; let X = 0, Y = 0, Z = 0, U = 0, W = 0, T = 0; for (let j = 0; j < 4; j++) { const w = weight[k + j]; if (w < .01) continue; const e = mats[bone[k + j]].elements; X += w * (e[0] * x + e[4] * y + e[8] * z + e[12]); Y += w * (e[1] * x + e[5] * y + e[9] * z + e[13]); Z += w * (e[2] * x + e[6] * y + e[10] * z + e[14]); U += w * (e[0] * a + e[4] * c + e[8] * d); W += w * (e[1] * a + e[5] * c + e[9] * d); T += w * (e[2] * a + e[6] * c + e[10] * d); } P.array[i] = X; P.array[i + 1] = Y; P.array[i + 2] = Z; N.array[i] = U; N.array[i + 1] = W; N.array[i + 2] = T; }
+    P.needsUpdate = N.needsUpdate = true;
+  }
+  const facing = i => i === 5 ? Math.atan2(-shared.moon.value.x, -shared.moon.value.z) : Math.PI + [0, .35, -.3, .25, .4][i]; // 옥상에서는 달을 보고 앉는다
+  const api = {
+    root, get busy() { return root.visible && !['sit', 'settle'].includes(mover.phase) && spot > 0; }, onLand: null,
+    place(i) { spot = i; root.visible = i > 0; if (i > 0) { mover.stand(V(...PERCHES[i].at(-1)), facing(i)); wear(mover.bones); } },
+    go(i) { if (calm.on) return api.place(i); spot = i; mover.face = facing(i); mover.leap(PERCHES[i].map(p => ({ to: V(...p) }))); },
     call(time) { called = time; },
     update(dt, time) {
-      if (!root.visible) return; land += dt;
-      if (t < 1) { const l = from.distanceTo(to); t = Math.min(1, t + dt / (.34 + l * .12)); root.position.lerpVectors(from, to, t); root.position.y += Math.sin(t * Math.PI) * (.25 + l * .1); if (t === 1) { land = 0; this.onLand?.(path.length === 0); if (path.length) next(); } }
-      const air = t < 1, left = to.x < from.x, awake = Math.max(0, 1 - Math.abs(time - called - .7) / .7); run.visible = air; sit.visible = tail.visible = !air; eyes.visible = !air && time % 3.7 > .14;
-      root.rotation.set(0, air && left ? Math.PI : 0, air ? (.5 - t) * 1.1 : 0); sit.scale.y = 1 - .25 * Math.exp(-land * 9) + awake * .05; eyes.position.y = (sit.scale.y - 1) * .35; tail.rotation.y = Math.sin(time * 1.6) * .25 + Math.sin(time * 9) * awake * .3;
+      if (!root.visible) return; const awake = Math.min(1, Math.max(0, 1.6 - Math.abs(time - called - 1.2))), back = ((Math.PI - mover.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; manner.look = Math.max(-2.2, Math.min(2.2, back)) * awake + (1 - awake) * Math.sin(time * .4) * .25; manner.nod = spot === 5 && !awake ? .32 : 0; manner.bend = manner.look * .2; mover.excited = awake * .8; lids.visible = time % 3.7 > .14;
+      if (dt) wear(mover.update(dt, manner));
     },
   };
+  mover.onLand = last => api.onLand?.(last);
+  return api;
 }
 
 /* ---------- 조립 ---------- */
@@ -250,15 +261,26 @@ void main(){ vec3 d=normalize(vP-cameraPosition); float far_=length(vP-cameraPos
 
   /* ---------- 비 ---------- */
   const RAIN = small ? 1170 : 2210, rainGeo = new THREE.InstancedBufferGeometry(); { const p = new THREE.PlaneGeometry(1, 1); rainGeo.index = p.index; rainGeo.attributes.position = p.attributes.position; rainGeo.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: RAIN * 4 }, rnd), 4)); rainGeo.instanceCount = RAIN; }
-  const rain = new THREE.Mesh(rainGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.AdditiveBlending, uniforms: shared, vertexShader: `attribute vec4 seed; uniform float time,lampOn,flash,pour,wind; uniform vec3 lampP; varying vec2 q; varying vec3 l; void main(){ float z=.3+seed.z*seed.z*15.,far_=cameraPosition.z-z; if(far_<1.){ gl_Position=vec4(9.); return; } float f=fract(seed.y-time*(.62+seed.w*.2)); float s=.045+wind*.4,L=(.42+seed.w*.4)*(.7+.3*pour); vec3 c=vec3((seed.x-.5)*(18.+far_*.9)+(f-.5)*18.5*s+1.4,mix(${GROUND.toFixed(1)},11.,f),z); q=position.xy; vec3 p=c+vec3(position.x*(.0009*far_+.002)*(.5+.5*pour)+position.y*L*s,position.y*L,0.); vec3 d=c-lampP; l=vec3(1.,.72,.42)*lampOn*(5.*exp(-length(d)*1.1)+1.2/(1.+dot(d,d)*.6))+vec3(.75,.92,1.)*.9*exp(-length((c-vec3(-2.,-5.8,1.5))*vec3(.4,.6,.7)))+vec3(1.,.65,.35)*.16*exp(-z*.5)+vec3(.05,.07,.12)*(1.+flash*12.); l*=.25+.75*pour; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: `varying vec2 q; varying vec3 l; void main(){ gl_FragColor=vec4(l*max(0.,1.-abs(q.x)*2.)*smoothstep(.5,.0,abs(q.y))*.5,0.); }` })); rain.frustumCulled = false; rain.renderOrder = 6; scene.add(rain);
+  const rain = new THREE.Mesh(rainGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.AdditiveBlending, uniforms: shared, vertexShader: `attribute vec4 seed; uniform float time,lampOn,flash,pour,wind,clear; uniform vec3 lampP,moon; varying vec2 q; varying vec3 l; void main(){ float z=.3+seed.z*seed.z*15.,far_=cameraPosition.z-z; if(far_<1.){ gl_Position=vec4(9.); return; } float f=fract(seed.y-time*(.62+seed.w*.2)); float s=.045+wind*.4,L=(.42+seed.w*.4)*(.7+.3*pour); float low=max(${GROUND.toFixed(1)},cameraPosition.y-8.),y=low+mod(f*18.5+${GROUND.toFixed(1)}-low,18.5); vec3 c=vec3((seed.x-.5)*(18.+far_*.9)+(y-1.75)*s+1.4,y,z); q=position.xy; vec3 p=c+vec3(position.x*(.0009*far_+.002)*(.5+.5*pour)+position.y*L*s,position.y*L,0.); vec3 d=c-lampP; l=vec3(1.,.72,.42)*lampOn*(5.*exp(-length(d)*1.1)+1.2/(1.+dot(d,d)*.6))+vec3(.75,.92,1.)*.9*exp(-length((c-vec3(-2.,-5.8,1.5))*vec3(.4,.6,.7)))+vec3(1.,.65,.35)*.16*exp(-z*.5)+vec3(.05,.07,.12)*(1.+flash*12.)+clear*vec3(.6,.7,.9)*(.62+2.2*pow(max(0.,dot(normalize(c-cameraPosition),moon)),14.)); l*=.25+.75*pour; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: `varying vec2 q; varying vec3 l; void main(){ gl_FragColor=vec4(l*max(0.,1.-abs(q.x)*2.)*smoothstep(.5,.0,abs(q.y))*.5,0.); }` })); rain.frustumCulled = false; rain.renderOrder = 6; scene.add(rain);
 
   /* ---------- 하늘, 안개, 빛기둥 ---------- */
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-  const air = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, t: { value: rt.texture }, tDepth: { value: rt.depthTexture }, inv: { value: view.inv }, eye: { value: camera.position }, shop: { value: 1 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform sampler2D t,tDepth; uniform mat4 inv; uniform vec3 eye,lampP,lampC; uniform vec3 moon; uniform float time,still,lampOn,flash,shop,clear; ${NOISE}${SCATTER}
+  const air = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, t: { value: rt.texture }, tDepth: { value: rt.depthTexture }, inv: { value: view.inv }, eye: { value: camera.position }, shop: { value: 1 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform sampler2D t,tDepth; uniform mat4 inv; uniform vec3 eye,lampP,lampC; uniform vec3 moon; uniform float time,still,lampOn,flash,shop,clear,meteor; ${NOISE}${SCATTER}
+// 별 한 겹: 칸마다 하나씩, 화면의 점 크기에 맞춰 또렷하게 찍는다. 밝은 별은 빛이 번진다
+vec3 stars(vec2 s,float n,float many,float power,float px){ vec2 g=s*n,i=floor(g); vec3 k=h3(i+n); if(k.x>many) return vec3(0.); float b=fract(k.x*91.7); b=.05+b*b*b*b; float r=length(fract(g)-.28-.44*k.yz)/(n*px),tw=1.-.45*still*(.5+.5*sin(time*(1.2+k.y*3.2)+k.z*40.)); return mix(vec3(1.,.80,.60),vec3(.66,.80,1.),smoothstep(.1,.6,k.z))*b*tw*power*(exp(-r*r*.75)+.05*b*power/(1.+r*r*.32))*smoothstep(.28/(n*px),.0,r)*1.25; }
+vec3 night(vec3 d,vec2 s,float cloud){ float up=smoothstep(-.02,.75,d.y),px=clamp(length(fwidth(s))*.62,.0006,.0017); vec3 c=mix(vec3(.020,.028,.070),vec3(.0025,.006,.024),up)+vec3(.060,.034,.034)*exp(-max(0.,d.y+.13)*9.);
+ vec2 along=vec2(.78,.62),mw=s-vec2(.35,.55); float across=dot(mw,vec2(-along.y,along.x)),len=dot(mw,along); float wisps=vn(vec2(len*3.,across*6.)+3.)*.55+vn(vec2(len*9.,across*15.))*.3+vn(s*31.)*.15,band=exp(-across*across*9.)*smoothstep(.12,.8,wisps),dust=exp(-pow(across+.05*sin(len*5.),2.)*70.)*vn(vec2(len*7.,across*18.)+9.);
+ c+=(vec3(.020,.026,.055)*band+vec3(.055,.036,.050)*exp(-across*across*26.)*wisps*wisps)*(1.-.75*dust); float seen=smoothstep(-.14,.06,d.y)*(1.-.35*cloud),m=dot(d,moon); seen*=1.-.8*smoothstep(.965,.995,m);
+ c+=seen*(stars(s,13.,.40,4.6,px)+stars(s+7.,31.,.45,2.4,px)+stars(s+3.,80.,.35+.5*band,1.1,px));
+ // 달: 바다의 얼룩과 분화구, 둘레로 번지는 빛
+ vec3 rx=normalize(cross(vec3(0.,1.,0.),moon)),ry=cross(moon,rx); vec2 p=vec2(dot(d,rx),dot(d,ry))/.112; float r2=dot(p,p),disc=m>0.?smoothstep(1.,.975,r2):0.; if(disc>0.){ float sea=smoothstep(.42,.66,vn(p*1.7+11.)*.65+vn(p*4.1+5.)*.35),pit=vn(p*9.)*.6+vn(p*21.)*.4,ray=exp(-dot(p-vec2(.2,-.62),p-vec2(.2,-.62))*22.); c=mix(c,vec3(1.70,1.56,1.28)*(1.-.58*sea)*(.80+.30*pit)*(1.-.28*r2*r2)+ray*.28,disc); }
+ m=max(m,0.); c+=(1.-disc)*vec3(.62,.70,.92)*(.34*pow(m,520.)+.085*pow(m,70.)+.022*pow(m,9.)); float veil=smoothstep(.52,.80,cloud)*smoothstep(.4,-.05,d.y)*.6; c=mix(c,vec3(.016,.021,.042)+vec3(.55,.60,.75)*(.035*pow(m,8.)+.30*pow(m,120.)),veil*.6);
+ float age=time-meteor; if(still>.5&&(age<0.||age>1.2)) age=mod(time,9.)-3.; if(age>0.&&age<1.1){ vec3 k=h3(vec2(floor((time-age)*.5+.5),7.)); vec2 a=vec2(-.75+1.3*k.x,.62+.35*k.y),v=normalize(vec2(k.z>.5?.8:-.8,-.42)),q=s-a-v*age*.85; float t=dot(q,-v),w=abs(dot(q,vec2(-v.y,v.x))); c+=vec3(.85,.93,1.)*1.9*sin(age/1.1*3.1416)*smoothstep(.34,.0,t)*step(0.,t)*exp(-w*w/(px*px*1.4)); }
+ return c; }
 void main(){ vec4 b=texture2D(t,vUv); vec3 c=min(b.rgb,vec3(30.)); float z=texture2D(tDepth,vUv).x; vec4 f=inv*vec4(vUv*2.-1.,1.,1.),g=inv*vec4(vec3(vUv,z)*2.-1.,1.); vec3 d=normalize(f.xyz/f.w-eye); float len=z>.99999?150.:distance(g.xyz/g.w,eye);
  vec2 s=d.xy/max(.2,-d.z); float cloud=vn(s*vec2(5.,9.)+time*.012*still)*.5+vn(s*vec2(11.,20.)-time*.02*still)*.3+vn(s*vec2(26.,44.))*.2; vec3 sky=mix(vec3(.088,.054,.046),vec3(.011,.019,.042),smoothstep(-.05,.42,d.y))*(.55+.95*cloud); sky+=flash*vec3(.5,.62,1.)*(.25+cloud*cloud*1.6);
- if(clear>.001){ vec3 night=mix(vec3(.075,.05,.085),vec3(.007,.013,.042),smoothstep(-.02,.5,d.y)); vec2 g2=s*38.; vec3 k=h3(floor(g2)); float big=fract(k.x*31.); big*=big; float tw=step(.86,k.x)*(.15+.85*big)*smoothstep(.07+.08*big,.0,length(fract(g2)-.2-.6*k.yz))*(.65+.35*sin(time*(1.+k.y*3.)+k.z*40.)); night+=vec3(.75,.85,1.)*tw*1.6*smoothstep(.02,.2,d.y); float m=dot(d,moon); night+=vec3(1.,.93,.78)*(smoothstep(.99938,.99950,m)*(1.35+.7*vn(d.xy*120.))+.10*pow(max(m,0.),260.)); night+=night*cloud*cloud*.8; sky=mix(sky,night,clear); }
- float a=clamp(b.a,0.,1.),haze=z>.99999?0.:1.-exp(-max(0.,len-eye.z-2.)*.017); c=c*(1.-haze)+(sky*1.05+vec3(.01,.01,.014))*haze*a+sky*(1.-a);
+ vec3 mist=sky; if(clear>.001){ mist=mix(sky,vec3(.026,.034,.072)+vec3(.05,.03,.025)*exp(-max(0.,d.y+.13)*9.)+vec3(.045,.055,.085)*pow(max(dot(d,moon),0.),12.),clear); if(z>.99999||b.a<.999) sky=mix(sky,night(d,s,cloud),clear); }
+ float a=clamp(b.a,0.,1.),haze=z>.99999?0.:1.-exp(-max(0.,len-eye.z-2.)*.017); haze*=1.-.4*clear; c=c*(1.-haze)+(mist*1.05+vec3(.01,.01,.014))*haze*a+sky*(1.-a);
  c+=lampC*lampOn*scatter(eye,d,len,lampP)*.055+vec3(.7,.95,1.)*shop*scatter(eye,d,len,vec3(-2.,-5.6,1.2))*.013+vec3(1.,.8,.6)*scatter(eye,d,len,vec3(5.6,-6.2,1.6))*.007;
  gl_FragColor=vec4(c,1.); }` });
   onSize((W, H) => { rt.setSize(W, H); rtMirror.setSize(Math.max(4, W >> 2), Math.max(4, H >> 2)); });

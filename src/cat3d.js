@@ -1,5 +1,6 @@
-// 고양이: 부드럽게 이어 붙인 덩어리(SDF)를 면으로 바꾸고, 얇은 껍질을 여러 겹 씌워 털을 만든다.
+// 고양이의 겉모습: 부드럽게 이어 붙인 덩어리(SDF)를 면으로 바꿔 뼈대에 입히고, 얇은 껍질을 여러 겹 씌워 털을 만든다.
 import * as THREE from 'three';
+import { BONES, createMover, rest, weigh } from './catrig.js';
 import { plain } from './surfaces.js';
 
 const ball = (x, y, z, a, b, c) => (px, py, pz) => { const u = (px - x) / a, v = (py - y) / b, w = (pz - z) / c, k = Math.hypot(u, v, w); return (k - 1) * Math.min(a, b, c); };
@@ -38,16 +39,16 @@ function furMaterial(length, part) {
     s.uniforms.furLength = { value: length }; s.uniforms.part = { value: part };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shell; uniform float furLength, part; varying float vShell; varying vec3 vSkin; varying vec3 vSkinN;')
       .replace('#include <begin_vertex>', `vec3 transformed = position; vShell = shell; vSkin = position; vSkinN = normal;
-        vec3 comb = normalize(normal + vec3(0., -.75, .1) * shell); transformed += comb * shell * furLength * (part > .5 && part < 1.5 ? smoothstep(-.075, -.02, position.z) * .85 + .15 : 1.);`);
+        float thin = part < .5 ? mix(.35, 1., smoothstep(.02, .15, position.y)) : 1.; vec3 comb = thin * normalize(normal + (part < .5 ? vec3(0., -.35, .7) : part < 1.5 ? vec3(0., -.75, .1) : vec3(0., 0., .8)) * shell); transformed += comb * shell * furLength * (part > .5 && part < 1.5 ? smoothstep(-.075, -.02, position.z) * .85 + .15 : 1.);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vShell; varying vec3 vSkin; varying vec3 vSkinN; uniform float part;
       vec3 fh(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }`)
       .replace('#include <map_fragment>', `
         vec3 g = vSkin * 620.; vec3 ci = floor(g); vec3 h = fh(ci + 400.); vec3 o = fract(g) - .5 - (h - .5) * .5; o -= vSkinN * dot(o, vSkinN);
         float tall = .45 + .55 * h.x; if (vShell > .01 && (vShell > tall || length(o) > .62 * (1. - vShell / tall * .8))) discard;
-        float stripe = smoothstep(.1, .8, sin(vSkin.y * 95. + sin(vSkin.x * 60.) * 1.3 + vSkin.z * 30.)) * .6;
+        float stripe = smoothstep(.1, .8, part < .5 ? sin(vSkin.z * 95. + sin(vSkin.x * 60.) * 1.3 + vSkin.y * 30.) : part < 1.5 ? sin(vSkin.y * 95. + sin(vSkin.x * 60.) * 1.3 + vSkin.z * 30.) : sin(vSkin.z * 120.)) * .6;
         vec3 coat = mix(vec3(.062, .05, .046), vec3(.012, .011, .013), stripe) * (.7 + .6 * h.y);
-        float w = part < .5 ? smoothstep(-.05, -.085, vSkin.z) * smoothstep(.05, .12, vSkin.y) + smoothstep(.035, .015, vSkin.y) * step(vSkin.z, -.06) : part < 1.5 ? smoothstep(-.03, -.046, vSkin.z) * smoothstep(.006, -.008, vSkin.y - max(0., .012 - abs(vSkin.x)) * 2.) : smoothstep(.1, .125, vSkin.y); coat = mix(coat, vec3(.62, .55, .47) * (.8 + .3 * h.y), w);
+        float w = part < .5 ? smoothstep(-.125, -.15, vSkin.z) * smoothstep(.13, .16, vSkin.y) * smoothstep(.262, .225, vSkin.y) + smoothstep(.036, .024, vSkin.y) : part < 1.5 ? smoothstep(-.03, -.046, vSkin.z) * smoothstep(.006, -.008, vSkin.y - max(0., .012 - abs(vSkin.x)) * 2.) : smoothstep(.385, .4, vSkin.z); coat = mix(coat, vec3(.62, .55, .47) * (.8 + .3 * h.y), w);
         diffuseColor.rgb = coat * mix(.3, 1.35, vShell);`)
       .replace('#include <opaque_fragment>', `float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.5); outgoingLight += rim * vShell * (reflectedLight.directDiffuse * 5. + reflectedLight.indirectDiffuse * 2.);
         #include <opaque_fragment>`);
@@ -55,37 +56,44 @@ function furMaterial(length, part) {
   m.customProgramCacheKey = () => 'fur';
   return m;
 }
-function furry(geometry, length, part, shells) {
-  const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index; g.attributes.position = geometry.attributes.position; g.attributes.normal = geometry.attributes.normal;
+function furry(geometry, length, part, shells, skeleton) {
+  const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index; Object.assign(g.attributes, geometry.attributes);
   g.setAttribute('shell', new THREE.InstancedBufferAttribute(Float32Array.from({ length: shells }, (_, i) => i / (shells - 1)), 1)); g.instanceCount = shells;
-  const fur = new THREE.Mesh(g, furMaterial(length, part)); fur.frustumCulled = false; fur.receiveShadow = true;
-  const shadow = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); shadow.castShadow = true;
+  const Mesh = skeleton ? THREE.SkinnedMesh : THREE.Mesh, fur = new Mesh(g, furMaterial(length, part)), shadow = new Mesh(geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); fur.receiveShadow = shadow.castShadow = true;
+  for (const m of [fur, shadow]) { m.frustumCulled = false; if (skeleton) m.bind(skeleton, new THREE.Matrix4()); }
   return new THREE.Group().add(fur, shadow);
 }
 
-export function createCat(shells) {
-  const cat = new THREE.Group();
-  const body = blend([
-    ...both(s => ball(s * .06, .068, .012, .06, .072, .085)), ball(0, .115, .004, .078, .125, .076), ball(0, .2, -.028, .062, .08, .058), limb(0, .24, -.035, 0, .3, -.045, .044, .04),
-    ...both(s => limb(s * .036, .165, -.055, s * .032, .015, -.09, .027, .019)), ...both(s => ball(s * .034, .012, -.1, .02, .013, .03)), ...both(s => ball(s * .083, .014, -.03, .024, .015, .05)),
-  ], .035);
-  cat.add(furry(mesh(body, [-.16, -.01, -.16], [.16, .36, .14], .0115), .017, 0, shells));
-  const head = new THREE.Group(); head.position.set(0, .335, -.05); cat.add(head);
-  const skull = blend([
-    ball(0, .002, 0, .057, .048, .056), ...both(s => ball(s * .028, -.014, -.016, .031, .028, .034)), ball(0, -.017, -.047, .021, .015, .019), ball(0, .003, -.05, .01, .014, .012),
-    ...both(s => limb(s * .034, .028, .002, s * .047, .084, .006, .023, .002, .55)),
+// 서 있는 자세의 관절을 따라 살을 붙인다. 다른 자세는 뼈대가 이 살을 접고 펴서 만든다
+const REST = rest(), P3 = v => [v.x, v.y, v.z];
+export function catSkin(step) {
+  const { legs, spine, neck, head } = REST.joints, bone = (a, b, r1, r2) => limb(...P3(a), ...P3(b), r1, r2);
+  const flesh = legs.flatMap(([a, b, c, d, e], i) => { const s = i % 2 ? 1 : -1; return i < 2 ? [bone(a, b, .03, .02), bone(b, c, .0185, .0135), bone(c, d, .0135, .0125), ball(d.x, .0125, d.z - .007, .0185, .0135, .025)] : [bone(a, b, .045, .028), ball(a.x + s * .006, a.y - .03, a.z + .004, .036, .06, .052), bone(b, c, .025, .014), bone(c, d, .013, .012), ball(d.x, .0125, d.z - .009, .018, .0135, .026)]; });
+  const body = blend([ball(0, .206, .1, .056, .058, .068), limb(...P3(spine[0]), ...P3(spine[2]), .056, .056), limb(0, .2, .03, 0, .192, -.05, .051, .055), ball(0, .191, -.078, .053, .064, .078), limb(0, .21, -.12, neck.x, neck.y, neck.z, .046, .043), limb(...P3(neck), head.x, head.y - .006, head.z + .008, .043, .04), ...flesh], .024);
+  const skin = (g, tail) => { const { index, weight } = weigh(g.attributes.position, REST.joints, tail); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4)); return g; };
+  const path = new THREE.CatmullRomCurve3([REST.joints.spine[0].clone().add(new THREE.Vector3(0, .012, .02)), ...REST.joints.tail]), tube = new THREE.TubeGeometry(path, step > .015 ? 18 : 34, .0145, 8), tip = tube.attributes.position, end = REST.joints.tail.at(-1); for (let i = tip.count - 9; i < tip.count; i++) tip.setXYZ(i, end.x, end.y, end.z + .008);
+  return { body: skin(mesh(body, [-.12, -.015, -.27], [.12, .38, .21], step)), tail: skin(tube, true), inverse: REST.inverse };
+}
+const skull = blend([
+  ball(0, .002, 0, .057, .048, .056), ...both(s => ball(s * .028, -.014, -.016, .031, .028, .034)), ball(0, -.017, -.047, .021, .015, .019), ball(0, .003, -.05, .01, .014, .012),
+  ...both(s => limb(s * .034, .028, .002, s * .047, .084, .006, .023, .002, .55)),
   ], .016);
-  head.add(furry(mesh(skull, [-.1, -.075, -.09], [.1, .11, .08], .0068), .0095, 1, shells));
+export const catHead = step => mesh(skull, [-.1, -.075, -.09], [.1, .11, .08], step);
+
+export function createCat(shells, scale) {
+  const cat = new THREE.Group(), mover = createMover(scale), { body, tail, inverse } = catSkin(.0105), bones = Array.from({ length: BONES }, () => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; }), skeleton = new THREE.Skeleton(bones, inverse);
+  cat.scale.setScalar(scale); cat.add(...bones, furry(body, .016, 0, shells, skeleton), furry(tail, .015, 2, shells, skeleton));
+  const head = new THREE.Group(); head.rotation.order = 'YXZ'; cat.add(head);
+  // 움직임을 뼈에 옮긴다
+  const wear = rig => { cat.position.copy(mover.pos); cat.rotation.y = mover.yaw; rig.mats.forEach((m, i) => { bones[i].matrix.copy(m); bones[i].matrixWorldNeedsUpdate = true; }); head.position.copy(rig.head.position); head.rotation.set(rig.head.pitch, rig.head.yaw, 0); };
+  head.add(furry(catHead(.0068), .0095, 1, shells));
   const eye = new THREE.ShaderMaterial({ uniforms: { glow: { value: 1 }, open: { value: 1 } }, vertexShader: 'varying vec3 q; void main(){ q = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 q; uniform float glow, open; void main(){ vec3 n = normalize(q); float r = length(n.xy); if (abs(n.y) > open * .95) { gl_FragColor = vec4(.012, .01, .01, 1.); return; }
-      float slit = smoothstep(.1, .2, abs(n.x) + n.y * n.y * .12); vec3 iris = mix(vec3(1.5, .95, .15), vec3(.45, .75, .12), smoothstep(.2, .7, r)) * (.6 + .4 * sin(atan(n.y, n.x) * 26.)); vec3 c = iris * slit * smoothstep(.92, .7, r) * glow;
-      c += smoothstep(.16, .08, length(n.xy - vec2(-.32, .38))) * 3.; gl_FragColor = vec4(c, 1.); }` });
+  fragmentShader: `varying vec3 q; uniform float glow, open; void main(){ vec3 n = normalize(q); float r = length(n.xy); if (abs(n.y) > open * .95) { gl_FragColor = vec4(.012, .01, .01, 1.); return; }
+    float slit = smoothstep(.1, .2, abs(n.x) + n.y * n.y * .12); vec3 iris = mix(vec3(1.5, .95, .15), vec3(.45, .75, .12), smoothstep(.2, .7, r)) * (.6 + .4 * sin(atan(n.y, n.x) * 26.)); vec3 c = iris * slit * smoothstep(.92, .7, r) * glow;
+    c += smoothstep(.16, .08, length(n.xy - vec2(-.32, .38))) * 3.; gl_FragColor = vec4(c, 1.); }` });
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.0135, 24, 18), eye); e.position.set(s * .0245, .007, -.0505); e.rotation.y = -s * .3; e.scale.z = .8; head.add(e); }
   const nose = new THREE.Mesh(new THREE.SphereGeometry(.0055, 16, 12), plain({ color: '#b0605c', roughness: .3 })); nose.position.set(0, -.007, -.07); nose.scale.set(1.2, .8, .8); head.add(nose);
   const hair = plain({ color: '#d8c8b4', roughness: .5 });
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const c = new THREE.CatmullRomCurve3([new THREE.Vector3(s * .016, -.016 - i * .002, -.06), new THREE.Vector3(s * .05, -.012 + (1.5 - i) * .006, -.062), new THREE.Vector3(s * .088, -.02 + (1.5 - i) * .013, -.045)]); head.add(new THREE.Mesh(new THREE.TubeGeometry(c, 10, .0004, 4), hair)); }
-  const tail = new THREE.Group(); tail.position.set(.06, .02, .075); cat.add(tail);
-  const path = new THREE.CatmullRomCurve3([[0, .01, -.02], [.07, .004, .03], [.15, .006, .025], [.2, .03, -.01], [.215, .085, -.02], [.19, .125, -.02]].map(p => new THREE.Vector3(...p)));
-  const tube = new THREE.TubeGeometry(path, 28, .0145, 8); tail.add(furry(tube, .015, 2, shells));
-  return { cat, head, tail, eye };
+  return { cat, head, eye, mover, wear };
 }

@@ -39,7 +39,7 @@ box(.8, 2.2, .7, M.mint, 1.72, -.3, D + .4, .06, room); rod(V(1.4, .1, D + .78),
 { const g = new THREE.PlaneGeometry(.62, 1.5, 90, 24), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), k = (y + .75) / 1.5; p.setX(i, x * (.72 + .28 * k)); p.setZ(i, Math.sin(x * 58 + Math.sin(y * 3) * .5) * (.018 + .012 * (1 - k)) + Math.sin(x * 23) * .012); } g.computeVertexNormals(); add(g, M.cloth, -.78, .06, -.27, inside_); }
 /* 창턱에 앉아 냄비를 보는 고양이 */
 box(WIN.w + .3, .03, .34, M.wood, 0, -.585, -.35, .008, inside_);
-const { cat, head, tail, eye } = createCat(14); cat.position.set(.56, -.571, -.345); cat.rotation.y = .22; cat.scale.setScalar(1.22); inside_.add(cat);
+const SEAT = V(.56, -.571, -.345), FACING = .22, { cat, eye, mover, wear } = createCat(14, 1.22), manner = { look: 0, nod: 0, bend: 0 }; mover.stand(SEAT, FACING); wear(mover.bones); inside_.add(cat);
 /* 벽시계 (지금 시각), 도마와 파 */
 { const c = new THREE.Group(); c.position.set(.93, .82, D + .03); room.add(c); const rim = add(new THREE.TorusGeometry(.125, .014, 14, 48), M.red, 0, 0, .01, c); rim.castShadow = false; const face = add(new THREE.CircleGeometry(.122, 48), M.cream, 0, 0, .006, c); face.castShadow = false; const now = new Date();
   for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; const t = box(.006, i % 3 ? .013 : .024, .003, M.iron, Math.sin(a) * .1, Math.cos(a) * .1, .01, .001, c); t.rotation.z = -a; }
@@ -59,8 +59,8 @@ const puffs = []; { const c = document.createElement('canvas'); c.width = c.heig
 
 fuse(inside_, [cat, ...flames, ...puffs]);
 const NOTES = [392, 440, 523, 587, 659, 784], SONG = [2, 4, 5, 4, 2, 1, 2, null, 0, 1, 2, 4, 3, 1, null, null];
-const state = { lamp: true, fire: true, radio: false, stare: 0, flee: 0, cat: true }, SEAT = cat.position.clone(), FACING = cat.rotation.y;
-let lampLevel = 1, fireLevel = 1, headTurn = 0, run = 0;
+const state = { lamp: true, fire: true, radio: false, stare: 0, flee: 0, cat: true };
+let lampLevel = 1, fireLevel = 1, headTurn = 0, run = 0, before = 0;
 
 export function createRoom(sound) {
   const melody = (i = 0) => { const n = SONG[i % SONG.length]; if (n !== null) { sound.tone(NOTES[n], { type: 'triangle', gain: .03, attack: .02, decay: .7 }); if (i % 4 === 0) sound.tone(NOTES[n % 3] / 2, { gain: .035, attack: .03, decay: 1.3 }); } run = setTimeout(() => melody(i + 1), 390); };
@@ -80,20 +80,20 @@ export function createRoom(sound) {
     leave() { clearTimeout(run); state.radio = false; if (state.flee) this.gone(); },
     get absent() { return state.cat && !state.flee ? null : 'cat'; },
     gone() { state.flee = 0; if (!state.cat) return; state.cat = cat.visible = false; bulb.shadow.needsUpdate = true; this.onGone?.(); },
-    comeHome() { state.cat = cat.visible = true; state.flee = 0; cat.position.copy(SEAT); cat.rotation.set(0, FACING, 0); cat.scale.setScalar(1.22); bulb.shadow.needsUpdate = true; },
+    comeHome() { state.cat = cat.visible = true; state.flee = 0; mover.stand(SEAT, FACING); wear(mover.bones); bulb.shadow.needsUpdate = true; },
     // 끓는 소리는 방에 다가갈수록 커진다
     simmer(near) { if (state.fire) sound.tone(150 + Math.random() * 260, { gain: .006 + near * .022, decay: .07, to: 420 + Math.random() * 300 }); },
     update(time, ease, still) {
       if (state.flee) {
-        const p = time - state.flee, turn = Math.min(1, Math.max(0, (p - 1.7) / .3)), u = Math.max(0, (p - 2.15) / .5), crouch = Math.max(0, Math.min(1, (p - 1.8) / .25)) * (u > 0 ? 0 : 1);
-        if (still || u > 1) { sound.puff(300, { gain: .12, decay: .16, q: .8 }); this.gone(); }
-        else { cat.rotation.y = FACING - turn * 1.75; cat.scale.set(1.22, 1.22 * (1 - crouch * .22 + (u > 0 ? .12 : 0)), 1.22 * (1 + (u > 0 ? .3 : 0))); cat.position.set(SEAT.x + u * 1.05, SEAT.y + Math.sin(u * 2.4) * .34, SEAT.z); cat.rotation.x = u > 0 ? .5 - u * .5 : 0; bulb.shadow.needsUpdate = true; }
+        // 일어나 창턱을 밟으며 돌아서고, 몸을 낮췄다가 창밖으로 뛴다
+        if (!mover.busy && time - state.flee > 1.5) mover.leap([{ to: V(1.75, -.4, -.3), stance: V(.2, SEAT.y, SEAT.z), span: [.74, .3] }]);
+        if (still || mover.pos.x > 1.42) { sound.puff(300, { gain: .12, decay: .16, q: .8 }); this.gone(); }
+        else bulb.shadow.needsUpdate = true;
       }
       lampLevel += ((state.lamp ? 1 : 0) - lampLevel) * ease(state.lamp ? 14 : 22); fireLevel += ((state.fire ? 1 : 0) - fireLevel) * ease(8);
       bulb.intensity = 9.5 * lampLevel; bulbGlow.color.setRGB(20, 11.5, 4.6).multiplyScalar(lampLevel).addScalar(.03); fire.intensity = fireLevel * (.05 + (1 - lampLevel) * .55);
       const stare = time < state.stare ? 1 : 0; headTurn += (stare - headTurn) * ease(stare ? 5 : 2.4);
-      head.rotation.y = headTurn * 2.62 + (1 - headTurn) * Math.sin(time * .5) * .3 * Math.max(0, Math.sin(time * .23)); head.rotation.x = -headTurn * .05; eye.uniforms.glow.value = 1.1 + (1 - lampLevel) * 1.6; eye.uniforms.open.value = time % 4.3 < .13 ? .05 : 1;
-      tail.rotation.y = Math.sin(time * 1.1) * .13;
+      manner.look = headTurn * 2.3 + (1 - headTurn) * Math.sin(time * .5) * .3 * Math.max(0, Math.sin(time * .23)); manner.bend = headTurn * .45; mover.excited = headTurn; if (state.cat) wear(mover.update(Math.min(.05, Math.max(0, time - before)), manner)); before = time; eye.uniforms.glow.value = 1.1 + (1 - lampLevel) * 1.6; eye.uniforms.open.value = time % 4.3 < .13 ? .05 : 1;
       flames.forEach((f, i) => { f.visible = fireLevel > .05; f.scale.y = fireLevel * (.85 + Math.sin(time * 31 + i * 2.4) * .2); });
       for (const s of puffs) { const u = s.userData, a = (time * .19 + u.phase) % 1; s.position.set(u.side * .16 + Math.sin(a * 4 + u.turn) * .05 * a, .23 + a * .62, 0); s.scale.setScalar(.12 + a * .42); s.material.rotation = u.turn + a * .8; s.material.opacity = Math.sin(a * Math.PI) ** 1.3 * .17 * fireLevel * (.12 + .88 * lampLevel); s.visible = fireLevel > .02; }
     },
