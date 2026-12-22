@@ -8,11 +8,11 @@ await check(async ({ open, ok }) => {
   await page.click('#silent');
   await page.phase('overview');
   ok('불이 켜지고 전경 도착', (await page.lit()) === 10);
-  await page.wait("document.querySelectorAll('.mark.shown.named').length === 5");
+  await page.wait("document.querySelectorAll('.mark.shown.named').length === 3");
   const marks = await page.$$eval('.mark.shown', list => list.map(m => m.textContent).join());
-  ok(`들어갈 수 있는 창문 표시: ${marks}`, marks === '부엌,식물이 가득한 방,우주를 꿈꾸는 방,물고기가 사는 방,빨래방');
+  ok(`들어갈 수 있는 창문 표시: ${marks}`, marks === '부엌,식물이 가득한 방,빨래방');
 
-  for (const id of ['tv', 'piano', 'stairs', 'attic']) {
+  for (const id of ['tv', 'aquarium', 'stairs', 'attic']) {
     const state = () => page.evaluate(id => app.lights[id].on, id);
     const was = await state();
     await page.mouse.click(...(await page.windowAt(id)));

@@ -1,4 +1,4 @@
-// 음악은 빨래방, 우주방, 수조 방 안에서만, 소리를 켰을 때만 나온다
+// 로파이 음악은 빨래방 안에서만, 소리를 켰을 때만 나온다
 import { check } from '../lib.js';
 
 await check(async ({ open, ok }) => {
@@ -25,13 +25,4 @@ await check(async ({ open, ok }) => {
   await page.phase('overview');
   await page.wait('!app.sound.music.playing');
   ok('나오면 멈춤', true);
-  const lofi = await page.evaluateHandle('app.sound.music');
-  for (const id of ['space', 'aquarium']) {
-    await page.evaluate(id => (location.hash = id), id);
-    await page.phase('room');
-    await page.wait('app.sound.music.playing && app.sound.music.level.gain.value > .5');
-    ok(`${id}: 다른 음악`, await page.evaluate(m => app.sound.music !== m && !m.playing, lofi));
-    await page.keyboard.press('Escape');
-    await page.phase('overview');
-  }
 });

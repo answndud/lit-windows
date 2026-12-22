@@ -492,7 +492,6 @@ function loadCloseup() {
       throw error;
     }));
 }
-const tmpSpot = V(0, 0, 0);
 async function sync() {
   if (stay.on && wanted() !== (phase === 'room' ? spot : null)) stay.stop(); // 틀어 두던 중에 뒤로 가기를 누른 경우
   const want = wanted();
@@ -509,17 +508,6 @@ async function sync() {
     try {
       await loadCloseup();
       await closeup.use(want.id);
-      // 고양이가 이 창턱에 앉아 있으면 가까이에서도 그대로 앉아 있다
-      const c = stray.root.position;
-      if (
-        step > 0 &&
-        step < 5 &&
-        !stray.busy &&
-        Math.abs(c.x - want.x) < want.w / 2 &&
-        Math.abs(c.y + 0.65 - want.y) < 0.8 &&
-        want.id !== 'kitchen'
-      )
-        await closeup.sit(c.clone().sub(tmpSpot.set(want.x, want.y, 0)), stray.root.rotation.y);
     } catch (error) {
       console.warn(error);
       notice('창문 안을 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
@@ -587,7 +575,6 @@ function arrive() {
     $('exit').focus({ preventScroll: true, focusVisible: false });
   } else {
     phase = 'overview';
-    closeup.clear();
     near = 0;
     $('windows').hidden = false;
     buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false });
@@ -862,7 +849,7 @@ requestAnimationFrame(() =>
         await loadCloseup();
         await closeup.load('kitchen');
         // 휴대폰은 메모리를 아끼려고 파일만 받아 두고, 방은 들어갈 때 만든다
-        for (const id of ['plants', 'laundry', 'space', 'aquarium']) {
+        for (const id of ['plants', 'laundry']) {
           if (small) {
             const link = document.createElement('link');
             link.rel = 'modulepreload';

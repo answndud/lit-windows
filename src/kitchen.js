@@ -397,21 +397,7 @@ export function createRoom(sound) {
       bulb.shadow.needsUpdate = true;
       this.onGone?.();
     },
-    // 밖에 나온 고양이가 다른 방 창턱에 앉아 있을 때, 그 창문 앞에서도 같은 고양이를 보여 준다. to가 없으면 부엌으로 돌려놓는다
-    visit(to, at, angle) {
-      if (state.cat) return null;
-      (to || inside_).add(cat);
-      cat.visible = !!to;
-      if (!to) return null;
-      mover.stand(at, angle);
-      wear(mover.bones);
-      return (time, dt) => {
-        wear(mover.update(dt, { look: Math.sin(time * 0.4) * 0.5 * Math.max(0, Math.sin(time * 0.19)), nod: 0, bend: 0 }));
-        eye.uniforms.open.value = time % 4.3 < 0.13 ? 0.05 : 1;
-      };
-    },
     comeHome() {
-      inside_.add(cat);
       state.cat = cat.visible = true;
       state.flee = 0;
       mover.stand(SEAT, FACING);

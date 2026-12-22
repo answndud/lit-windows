@@ -138,10 +138,10 @@ export function blend(x, y, hx, hy, amount, w = 0.92, h = 0.62, deep = 0.9) {
 export const dim = finalMat.uniforms.dim;
 
 /* ---------- 화면 크기: 그림은 예산 안의 해상도로 그리고 화면에는 선명하게 키운다 ---------- */
-const BUDGET = small ? 440e3 : 1300e3,
+const BUDGET = small ? 440e3 : 1000e3,
   sized = [];
 let scale = 0,
-  pace = { sum: 0, n: 0 };
+  pace = [];
 const top = () => Math.min(1, Math.sqrt(BUDGET / (canvas.width * canvas.height)));
 export const onSize = f => {
   sized.push(f);
@@ -165,16 +165,16 @@ export function resize() {
   finalMat.uniforms.aspect.value = camera.aspect;
   apply();
 }
-// 1초마다 속도를 보고 해상도를 조절한다. 탭이 느려진 구간(70ms 이상)은 세지 않는다.
+// 24장마다 가운뎃값으로 속도를 보고, 느릴수록 해상도를 크게 낮춘다. 잠깐 튄 장면과 탭을 떠난 구간(400ms 이상)에는 흔들리지 않는다
 export function tune(ms) {
-  if (ms > 70) return;
-  pace.sum += ms;
-  if (++pace.n < 50) return;
-  const avg = pace.sum / pace.n,
-    floor = top() * 0.6;
-  pace = { sum: 0, n: 0 };
-  if (avg > 18.5 && scale > floor) {
-    scale = Math.max(floor, scale * 0.88);
+  if (ms > 400) return;
+  pace.push(ms);
+  if (pace.length < 24) return;
+  const usual = pace.sort((a, b) => a - b)[12],
+    floor = top() * (usual > 40 ? 0.45 : 0.6);
+  pace = [];
+  if (usual > 18.5 && scale > floor) {
+    scale = Math.max(floor, scale * Math.max(0.7, Math.min(0.92, Math.sqrt(16 / usual))));
     apply();
   }
 }
