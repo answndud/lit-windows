@@ -10,7 +10,8 @@ const RISE = Float32Array.from({ length: 65 }, (_, i) => Math.sin(i / 64 * Math.
 
 export function createSound() {
   let ac = null, master, guard, effects, outdoors, noise, on = false, inside = false, storm = 0;
-  const api = { onThunder: null }, live = () => on && ac && ac.state === 'running';
+  const api = { onThunder: null, stay: false }, // stay: 다른 탭을 보는 동안에도 계속 튼다
+    live = () => on && ac && ac.state === 'running';
 
   function boot() {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
@@ -34,7 +35,7 @@ export function createSound() {
     let from = between(0, room); if (s.from !== undefined && room > 6 && Math.abs(from - s.from) < 4) from = (from + room / 2) % room; s.from = from;
     const src = ac.createBufferSource(), g = ac.createGain(), sounding = length / rate, fade = Math.min(FADE, sounding / 3), level = between(.8, 1); src.buffer = b; src.playbackRate.value = rate; src.connect(g).connect(l.bus);
     g.gain.setValueAtTime(0, when); g.gain.setValueCurveAtTime(RISE.map(v => v * level), when, fade); g.gain.setValueCurveAtTime(FALL.map(v => v * level), when + sounding - fade, fade - .01); src.start(when, from, length);
-    s.live.push(src); src.onended = () => { s.live = s.live.filter(x => x !== src); g.disconnect(); }; const next = when + sounding - fade; s.timer = setTimeout(() => flow(l, k, Math.max(ac.currentTime + .02, next)), Math.max(0, (next - ac.currentTime - 1.5) * 1000));
+    s.live.push(src); src.onended = () => { s.live = s.live.filter(x => x !== src); g.disconnect(); }; const next = when + sounding - fade; s.timer = setTimeout(() => flow(l, k, Math.max(ac.currentTime + .02, next)), Math.max(0, (next - ac.currentTime - 4) * 1000));
   }
   function stop(l) { l.playing = false; const old = l.streams || []; l.streams = null; if (l.once) clearTimeout(storm); for (const s of old) { clearTimeout(s.timer); setTimeout(() => s.live.forEach(x => { try { x.stop(); } catch {} }), 1500); } }
   function clap(l, delay) {
@@ -51,7 +52,7 @@ export function createSound() {
   }
   const thunder = LAYERS.find(l => l.once);
   function roll() { // 크게 틀수록 자주 친다
-    if (!thunder.playing) return; if (live() && !document.hidden) { api.onThunder?.(); clap(thunder, between(.5, 2.6)); } storm = setTimeout(roll, between(16000, 42000) * (1.35 - thunder.volume * .6));
+    if (!thunder.playing) return; if (live() && (!document.hidden || api.stay)) { api.onThunder?.(); clap(thunder, between(.5, 2.6)); } storm = setTimeout(roll, between(16000, 42000) * (1.35 - thunder.volume * .6));
   }
 
   function tone(freq, { type = 'sine', gain = .1, attack = .004, decay = .2, to = freq, delay = 0 } = {}) {
@@ -62,14 +63,16 @@ export function createSound() {
     if (!live()) return; const t = ac.currentTime + delay, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
     g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0001, t + decay); src.connect(f).connect(g).connect(effects); src.start(t, Math.random()); src.stop(t + decay + .05);
   }
-  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (on) ac.resume(); });
+  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden && !api.stay) ac.suspend(); else if (on) ac.resume(); });
 
   return Object.defineProperties(api, Object.getOwnPropertyDescriptors({
     get on() { return on; }, get context() { return ac; }, get output() { return guard; },
     set(next) {
       if (next && !ac && !boot()) return on; on = next; if (!ac) return on;
-      if (on) ac.resume(); master.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, on ? .7 : .08); LAYERS.forEach(settle); return on;
+      if (on) ac.resume(); master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, on ? .7 : .08); LAYERS.forEach(settle); return on;
     },
+    // 전체 크기를 seconds에 걸쳐 바꾼다 (잠들 때 서서히 줄이기)
+    fade(level, seconds) { if (!ac) return; const g = master.gain; g.cancelScheduledValues(ac.currentTime); g.setValueAtTime(g.value, ac.currentTime); g.linearRampToValueAtTime(level, ac.currentTime + seconds); },
     // 소리 하나를 켜고 끄거나 크기(0~1)를 바꾼다
     layer(id, change) { const l = LAYERS.find(x => x.id === id); Object.assign(l, change); if (on) settle(l); },
     indoors(value) { inside = value; if (ac) outdoors.frequency.setTargetAtTime(inside ? 1500 : 18000, ac.currentTime, .45); },

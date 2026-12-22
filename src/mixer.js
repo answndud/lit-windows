@@ -17,9 +17,16 @@ export function createMixer(sound, opener, panel) {
     for (const { l, row, name, range } of rows) { const on = sound.on && l.on; row.classList.toggle('on', on); name.setAttribute('aria-pressed', on); range.value = l.volume * 100; range.style.setProperty('--fill', `${l.volume * 100}%`); }
     mute.textContent = sound.on ? '모두 끄기' : '소리 켜기';
   }
+  popover(opener, panel);
+  paint(); return paint;
+}
+
+// 단추를 누르면 열리고, 바깥을 누르거나 Esc를 누르면 닫히는 판
+// busy가 참을 돌려주면 단추를 다른 일에 쓰는 중이다
+export function popover(opener, panel, busy = () => false) {
   const show = open => { panel.hidden = !open; opener.setAttribute('aria-expanded', open); };
-  opener.addEventListener('click', () => { show(panel.hidden); if (!panel.hidden) rows[0].name.focus({ focusVisible: false }); });
+  opener.addEventListener('click', () => { if (busy()) return; show(panel.hidden); if (!panel.hidden) panel.querySelector('button').focus({ focusVisible: false }); });
   addEventListener('pointerdown', e => { if (!panel.hidden && !panel.contains(e.target) && e.target !== opener) show(false); }, true);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { e.stopImmediatePropagation(); show(false); opener.focus(); } }, true);
-  paint(); return paint;
+  return show;
 }

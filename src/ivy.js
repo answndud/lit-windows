@@ -1,5 +1,6 @@
 // 담쟁이와 창턱의 제라늄. 잎 하나를 만들어 수백 장 복제하고 바람과 빗방울에 흔들리게 한다.
 import * as THREE from 'three';
+import { weather } from './stage.js';
 import { noise, plain, surface } from './surfaces.js';
 
 export const STEMS = [
@@ -25,9 +26,9 @@ export function createPlants(scene, time, rnd, lintel) {
   const leaf = surface(128, 3, (u, v) => noise(u, v, 14, 3) * .25 - vein(u, v) * .22, (u, v) => { const k = vein(u, v), t = .75 + noise(u, v, 9, 7) * .5; return [.3 * t + k * .16, .4 * t + k * .14, .2 * t + k * .1, .34 + noise(u, v, 20, 5) * .35]; });
   const material = plain({ ...leaf, side: THREE.DoubleSide });
   material.onBeforeCompile = s => {
-    s.uniforms.time = time;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', `vec3 transformed = position;
-      float ph = instanceMatrix[3].x * 7. + instanceMatrix[3].y * 13.; float hit = fract(time * .37 + ph * 1.7); float nod = sin(time * 1.3 + ph) * .07 + sin(hit * 40.) * exp(-hit * 14.) * .5;
+    s.uniforms.time = time; s.uniforms.wind = weather.wind;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time, wind;').replace('#include <begin_vertex>', `vec3 transformed = position;
+      float ph = instanceMatrix[3].x * 7. + instanceMatrix[3].y * 13.; float hit = fract(time * .37 + ph * 1.7); float nod = sin(time * 1.3 + ph) * .07 + wind * (.35 + .4 * sin(time * 4.3 + ph) + .15 * sin(time * 9. + ph * 3.)) + sin(hit * 40.) * exp(-hit * 14.) * .5;
       float cs = cos(nod), sn = sin(nod); transformed.yz = mat2(cs, sn, -sn, cs) * transformed.yz;`);
   };
   const petalMaterial = plain({ roughness: .4 }); petalMaterial.onBeforeCompile = material.onBeforeCompile;

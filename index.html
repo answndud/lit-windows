@@ -22,8 +22,10 @@
   <button id="silent" type="button">조용히 보기</button>
 </section>
 <button id="exit" type="button" hidden>나가기</button>
-<nav aria-label="보기 조절"><button id="motion" type="button" hidden>움직임 켜기</button><button id="zoom" type="button" hidden>다가가기</button><button id="sound" type="button" aria-expanded="false" aria-controls="mixer" hidden>소리</button></nav>
-<div id="mixer" role="group" aria-label="소리 조합" hidden></div>
+<nav aria-label="보기 조절"><button id="motion" type="button" hidden>움직임 켜기</button><button id="zoom" type="button" hidden>다가가기</button><button id="stay" type="button" aria-expanded="false" aria-controls="staying" hidden>틀어 두기</button><button id="sound" type="button" aria-expanded="false" aria-controls="mixer" hidden>소리</button></nav>
+<p id="clock" role="timer" hidden></p>
+<div id="staying" class="panel" role="group" aria-label="틀어 두기" hidden></div>
+<div id="mixer" class="panel" role="group" aria-label="소리 조합" hidden></div>
 <div class="keys" id="windows" role="group" aria-label="창문" hidden></div>
 <div class="keys" id="things" role="group" aria-label="방 안의 물건" hidden></div>
 <p id="say" class="unseen" aria-live="polite"></p>

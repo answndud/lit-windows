@@ -2,7 +2,8 @@
 import { V, weather, aimCamera, calm, camera, canvas, clock, currentScale, dim, freeze, present, align, renderer, resize, thaw, tune } from './stage.js';
 import { WINDOWS, createCity } from './city.js';
 import { createMixer } from './mixer.js';
-import { createSound } from './sound.js';
+import { createStay } from './stay.js';
+import { LAYERS, createSound } from './sound.js';
 
 const $ = id => document.getElementById(id), sound = createSound();
 const city = await createCity(), { lights } = city.state;
@@ -11,11 +12,12 @@ let closeup = null, closeupReady = null, spot = WINDOWS[0]; // closeup: 가까�
 /* ---------- 카메라 ---------- */
 const TAN = Math.tan(25 * Math.PI / 180), mix = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t);
 const look = { x: 0, y: 0, tx: 0, ty: 0 }, target = V(0, 0, 0), far = { p: V(0, 0, 0), t: V(0, 0, 0) }, start = { p: V(0, 0, 0), t: V(0, 0, 0) };
-let finale = 0, phase = 'start', intro = 0, trip = 0, tripTo = 0, near = 0, nearTo = 0, inside = false;
+let finale = 0, drift = 0, asleep = 0, phase = 'start', intro = 0, trip = 0, tripTo = 0, near = 0, nearTo = 0, inside = false;
 function frameUp(time) {
   const a = camera.aspect, tall = a < 1, d = Math.max(9.3 / TAN, (tall ? 7.5 : 7.4) / (TAN * a)), idle = calm.on ? 0 : 1;
   far.p.set((tall ? 0 : -2.4) + look.x * d * .085 + Math.sin(time * .13) * .25 * idle, -3.1 - look.y * 1.2 + Math.sin(time * .1) * .12 * idle, d); far.t.set(1.2 + look.x * .5, tall ? -1.5 : -.75, 0);
   if (finale > 0) { const f = smooth(finale), { moon, waveP } = city.shared; far.p.y += f * 3.4; far.p.z *= 1 + f * .14; far.t.y += f * 5.2; moon.value.copy(waveP.value).sub(far.p); moon.value.y += .3; moon.value.normalize(); } // 마지막에는 하늘을 올려다보고, 달은 고양이 뒤에 뜬다
+  if (drift > 0 && !calm.on) { const k = smooth(drift), t = time * .045, zoom = k * (.2 - .16 * Math.cos(t * 1.7)); far.t.x += k * Math.sin(t) * 1.7; far.t.y += k * (Math.sin(t * .7) * .9 + zoom * 2.4); far.p.x += k * Math.sin(t * .83 + .4) * 2.4; far.p.y += k * Math.sin(t * .61) * .5; far.p.z *= 1 - zoom; } // 틀어 두는 동안 천천히 둘러본다
   const s = Math.max(9.5, 2.1 / (TAN * a)); start.p.set(look.x * .5, -1.2 - look.y * .3, s); start.t.set(0, -.13 * s, 0);
 }
 function placeCamera(time) {
@@ -51,9 +53,17 @@ function light(id, on, quiet) {
   if (id === 'piano' && on) PHRASE.forEach((n, i) => { sound.tone(n / 2, { type: 'triangle', gain: .03, attack: .01, decay: .9, delay: .3 + i * .3 }); });
   if (id === 'stairs' && on) { clearTimeout(sensor); sensor = setTimeout(() => light('stairs', false), 7000); } // 센서등은 저절로 꺼진다
 }
-function press(w) { if (phase !== 'overview') return; if (w.enter) { pushed = true; location.hash = w.id; } else light(w.id, !lights[w.id].on); wake(); }
+function press(w) { if (phase !== 'overview' || stay.on) return; if (w.enter) { pushed = true; location.hash = w.id; } else light(w.id, !lights[w.id].on); wake(); }
 function strike() { if (!calm.on) city.strike(clock.value); sound.thunder(); wake(); }
 sound.onThunder = () => { if (phase === 'overview' && !calm.on) city.strike(clock.value); }; // 먼저 번쩍이고 소리는 조금 뒤에 온다
+
+// 소리 조합이 날씨가 된다: 비 소리만큼 굵어지고, 바람 소리만큼 기울고 흔들린다. 소리를 껐을 때는 보통 비
+let pour = 1, wind = 0;
+function blow(ease) {
+  const at = id => { const l = LAYERS.find(x => x.id === id); return l.on ? l.volume : 0; }, gust = calm.on ? 1 : .82 + .18 * Math.sin(clock.value * .37) + .16 * Math.sin(clock.value * .9 + 1.3);
+  pour += ((sound.on ? .25 + at('rain') * 1.1 : 1) - pour) * ease(1.2); wind += ((sound.on ? at('wind') : 0) - wind) * ease(.9);
+  weather.pour.value = pour * (1 - city.shared.clear.value); weather.wind.value = wind * gust;
+}
 
 /* ---------- 고양이: 0 부엌에 있음, 1~5 바깥 자리, 6 옥상의 끝 장면 ---------- */
 const { stray } = city, follow = document.createElement('button'), HOLD = 46, OVER = 58; let step = 0, ending = -1, lit = new Set(), hint = 0;
@@ -67,7 +77,7 @@ function chase() { if (phase !== 'overview' || step < 1 || step > 5 || stray.bus
 function finish() { moveCat(6); ending = calm.on ? 14 : 0; lit.clear(); meow(.035); stray.call(clock.value); if (calm.on) setTimeout(() => { ending = OVER; wake(); }, 40000); wake(); }
 const CHORD = [262, 330, 392, 494, 587, 659, 784, 880, 988, 1175, 1319, 1568];
 function runStory(dt) {
-  if (step > 0 && step < 6 && phase === 'overview' && (hint += dt) > 11) { hint = 0; stray.call(clock.value); meow(.012); } // 한동안 못 찾으면 살짝 운다
+  if (step > 0 && step < 6 && phase === 'overview' && !stay.on && (hint += dt) > 11) { hint = 0; stray.call(clock.value); meow(.012); } // 한동안 못 찾으면 살짝 운다
   const { wave, waveOn, clear, waveP } = city.shared; if (ending < 0) return; ending += dt; const t = ending, back = Math.min(1, Math.max(0, (t - HOLD) / (OVER - HOLD)));
   wave.value = Math.max(0, t - 1) * 1.6 + Math.max(0, t - 1) ** 2 * 1.15; waveOn.value = 1 - back; clear.value = smooth(Math.min(1, Math.max(0, (t - 3.5) / 6))) * (1 - back); finale = Math.min(1, Math.max(0, (t - 1.2) / 7)) * (1 - smooth(back));
   for (const w of WINDOWS) if (!lit.has(w.id) && Math.hypot(w.x - waveP.value.x, w.y - waveP.value.y) < wave.value) { sound.tone(CHORD[lit.size % 12], { gain: .03, attack: .03, decay: 2.6 }); sound.tone(CHORD[lit.size % 12] / 2, { type: 'triangle', gain: .012, attack: .05, decay: 3 }); lit.add(w.id); if (t < HOLD) light(w.id, true, true); }
@@ -79,14 +89,14 @@ for (const w of WINDOWS) { const on = w.id === 'kitchen'; lights[w.id].on = on; 
 city.state.lamp = city.state.signs = false; city.state.rest = 0;
 const RESTING = ['stairs', 'birthday']; // 처음에 꺼 두는 창문
 function begin(withSound) {
-  sound.set(withSound); $('start').classList.add('gone'); $('start').inert = true; $('sound').hidden = false; label();
+  sound.set(withSound); $('start').classList.add('gone'); $('start').inert = true; $('sound').hidden = $('stay').hidden = false; label();
   if (calm.on) return settle(); phase = 'waking'; wake();
   const order = WINDOWS.filter(w => w.id !== 'kitchen' && !RESTING.includes(w.id)).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
   timers = order.map((w, i) => setTimeout(() => { light(w.id, true, true); sound.tick(true); }, 1500 + 4600 * (i / order.length) ** .85)); timers.push(setTimeout(() => { city.state.lamp = true; sound.tone(100, { type: 'sawtooth', gain: .012, attack: .02, decay: .5 }); }, 3000), setTimeout(() => { city.state.signs = true; }, 5200));
 }
 function settle() { // 전경으로 바로 넘어간다
   timers.forEach(clearTimeout); for (const w of WINDOWS) if (!RESTING.includes(w.id) && !lights[w.id].on) light(w.id, true, true); city.state.lamp = city.state.signs = true;
-  if (calm.on || phase === 'start') intro = 1; phase = 'overview'; $('start').hidden = true; $('sound').hidden = false; $('windows').hidden = false; wake();
+  if (calm.on || phase === 'start') intro = 1; phase = 'overview'; $('start').hidden = true; $('sound').hidden = $('stay').hidden = false; $('windows').hidden = false; wake();
 }
 $('with-sound').addEventListener('click', () => begin(true)); $('silent').addEventListener('click', () => begin(false));
 
@@ -95,6 +105,7 @@ let pushed = false;
 const wanted = () => WINDOWS.find(w => w.enter && `#${w.id}` === location.hash) || null;
 function loadCloseup() { return closeupReady ??= import('./window.js').then(m => closeup = m.createWindow(sound, canvas)).catch(error => { closeupReady = null; throw error; }); }
 async function sync() {
+  if (stay.on && wanted() !== (phase === 'room' ? spot : null)) stay.stop(); // 틀어 두던 중에 뒤로 가기를 누른 경우
   const want = wanted();
   if (want && (phase === 'start' || phase === 'waking' || phase === 'overview')) {
     if (phase !== 'overview') { settle(); intro = 1; } phase = 'loading'; tripTo = 0; heat(null); canvas.style.cursor = 'progress'; $('windows').hidden = true;
@@ -112,26 +123,39 @@ function arrive() {
   } else { phase = 'overview'; near = 0; $('windows').hidden = false; buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false }); heat(null); if (step === 1) { stray.call(clock.value); meow(.025); } }
   sync();
 }
-function goBack() { if (phase !== 'room') return; if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); sync(); } }
+function goBack() { if (stay.on) return stay.stop(); if (phase !== 'room') return; if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); sync(); } }
 addEventListener('hashchange', sync); $('exit').addEventListener('click', goBack); addEventListener('keydown', e => { if (e.key === 'Escape') goBack(); wake(); });
 
 /* ---------- 손과 시선 ---------- */
 let down = null;
-canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, far: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch {} if (phase === 'room') closeup.down(e); wake(); });
+canvas.addEventListener('pointerdown', e => { if (asleep) return awaken(); if (stay.on) return wake(); down = { x: e.clientX, y: e.clientY, far: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch {} if (phase === 'room') closeup.down(e); wake(); });
 canvas.addEventListener('pointermove', e => {
+  if (stay.on) return;
   look.tx = e.clientX / innerWidth * 2 - 1; look.ty = e.clientY / innerHeight * 2 - 1; if (down) down.far = Math.max(down.far, Math.hypot(e.clientX - down.x, e.clientY - down.y)); wake();
   if (phase === 'room') closeup.move(e); else if (phase === 'overview' && e.pointerType !== 'touch') { const cat = catAt(e.clientX, e.clientY), w = cat ? null : windowAt(e.clientX, e.clientY); heat(w); canvas.style.cursor = w || cat ? 'pointer' : ''; }
 });
 canvas.addEventListener('pointerup', e => {
-  const tap = down && down.far < 10; down = null; wake(); if (phase === 'room') return closeup.up(e); if (!tap) return; if (phase === 'waking') { settle(); return; } if (phase !== 'overview') return; if (catAt(e.clientX, e.clientY)) return chase();
+  const tap = down && down.far < 10; if (!down) return; down = null; wake(); if (phase === 'room') return closeup.up(e); if (!tap) return; if (phase === 'waking') { settle(); return; } if (phase !== 'overview') return; if (catAt(e.clientX, e.clientY)) return chase();
   const w = windowAt(e.clientX, e.clientY); if (w) press(w); else if (1 - e.clientY / innerHeight * 2 > corner.set(1.2, 7.6, 0).project(camera).y) strike(); else { corner.set(-5.35, 1.4, 2.5).project(camera); if (Math.hypot((corner.x + 1) / 2 * innerWidth - e.clientX, (1 - corner.y) / 2 * innerHeight - e.clientY) < 34) { city.state.lamp = !city.state.lamp; sound.tick(city.state.lamp); } }
 });
 canvas.addEventListener('pointercancel', () => { down = null; closeup?.cancel(); });
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (phase === 'room') { nearTo = Math.min(1, Math.max(0, nearTo - e.deltaY * .0012)); wake(); } }, { passive: false });
 $('zoom').addEventListener('click', () => { nearTo = nearTo > .5 ? 0 : 1; $('zoom').textContent = nearTo ? '물러나기' : '다가가기'; wake(); });
 const label = createMixer(sound, $('sound'), $('mixer'));
+/* ---------- 틀어 두기 ---------- */
+const CLOCKWORK = WINDOWS.filter(w => w.id !== 'stairs').sort((a, b) => a.y - b.y || a.x - b.x); let kept = null; // 집중하는 동안 아래층부터 하나씩 켜진다
+const stay = createStay(sound, $('stay'), $('staying'), $('clock'), {
+  start() { if (phase === 'waking') settle(); kept = Object.fromEntries(WINDOWS.map(w => [w.id, lights[w.id].on])); look.tx = look.ty = 0; heat(null); awaken(); wake(); },
+  progress(k, focus) { if (focus === null) dim.value = 1 - k * .8; else if (focus) CLOCKWORK.forEach((w, i) => { const on = k >= i / CLOCKWORK.length; if (lights[w.id].on !== on) { light(w.id, on, true); wake(); } }); if (k > 0 && focus === null) wake(); },
+  turn(focus) { if (!focus) for (const w of CLOCKWORK) if (!lights[w.id].on) light(w.id, true, true); $('say').textContent = focus ? '집중 시간입니다' : '쉬는 시간입니다'; wake(); },
+  stop(plan) { dim.value = 1; if (plan.focus) for (const w of WINDOWS) light(w.id, kept[w.id], true); wake(); },
+  end() { sound.set(false); label(); asleep = 1; dim.value = .2; for (const w of WINDOWS) light(w.id, w.id === 'kitchen', true); $('say').textContent = '소리를 껐습니다'; wake(); },
+});
+function awaken() { if (!asleep) return; asleep = 0; dim.value = 1; for (const w of WINDOWS) light(w.id, !RESTING.includes(w.id), true); wake(); }
+
 $('motion').hidden = !calm.on; $('motion').addEventListener('click', () => { calm.on = !calm.on; $('motion').textContent = calm.on ? '움직임 켜기' : '움직임 끄기'; wake(); });
 setInterval(() => { if (phase === 'room' && sound.on && !document.hidden) closeup.room.simmer?.(near); }, 130);
+addEventListener('keydown', () => { if (asleep) awaken(); });
 addEventListener('resize', () => { resize(); closeup?.resize(); wake(); });
 
 /* ---------- 그리기: 움직임을 끈 상태에서 아무 변화가 없으면 쉰다 ---------- */
@@ -139,19 +163,20 @@ let last = 0, awake = 0, looping = false;
 function wake() { awake = performance.now() + 1800; if (!looping) { looping = true; requestAnimationFrame(t => { last = t; frame(t); }); } }
 function frame(now) {
   if (calm.on && now > awake) { looping = false; return; }
-  requestAnimationFrame(frame); if (phase !== 'start' && phase !== 'moving' && phase !== 'loading') tune(now - last);
+  requestAnimationFrame(frame); if (stay.on && now - last < 30) return; // 오래 틀어 둘 때는 1초에 30장만 그려 기기를 식힌다
+  if (!stay.on && phase !== 'start' && phase !== 'moving' && phase !== 'loading') tune(now - last);
   const dt = Math.min((now - last) / 1000, .05); last = now; if (!calm.on) clock.value += dt; const time = clock.value, ease = k => 1 - Math.exp(-dt * k);
   look.x += (look.tx - look.x) * ease(3); look.y += (look.ty - look.y) * ease(3); near += (nearTo - near) * ease(3);
   if (phase !== 'start' && intro < 1) { intro = Math.min(1, intro + dt / (phase === 'waking' ? 7.6 : 1.6)); if (intro === 1 && phase === 'waking') settle(); }
   const moving = phase === 'moving' && closeup?.room; if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.1));
-  runStory(dt); weather.pour.value = 1 - city.shared.clear.value;
+  drift = Math.min(1, Math.max(0, drift + (stay.on ? dt / 9 : -dt / 2))); runStory(dt); blow(ease);
   thaw(dt); placeCamera(time); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
   if (inside) closeup.render(dt, time); else city.render(dt, time, target);
   present(); if (moving && trip === tripTo) arrive();
 }
 
 resize(); dim.value = 1; placeCamera(clock.value); await city.prepare(); wake();
-if (location.search.includes('perf')) window.app = { moveCat, city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, chase, story: () => ({ step, ending }), skip(s) { ending = s; }, jump() { settle(); intro = 1; } };
+if (location.search.includes('perf')) window.app = { stay, moveCat, city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, chase, story: () => ({ step, ending }), skip(s) { ending = s; }, jump() { settle(); intro = 1; } };
 requestAnimationFrame(() => requestAnimationFrame(() => {
   canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); wake(); if (window.app) app.loaded = true; }, 900);
 }));
