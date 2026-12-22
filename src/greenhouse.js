@@ -139,8 +139,8 @@ export function createRoom(sound) {
     // 물건이 아닌 곳을 누르면 그 자리에서 잎이 흔들리고 빛이 번진다
     anywhere(ray) { if (!ray.intersectPlane(deep, hit)) return; glow.touchAt.value.copy(hit); glow.touchTime.value = clock.value; rustle(); if (!state.lamp) chime(Math.floor((hit.y + .8) * 3.4) + 6, .05, .018); },
     leave() {},
-    update(time, ease, still) {
-      lampLevel += ((state.lamp ? 1 : 0) - lampLevel) * ease(state.lamp ? 12 : 9); dark += ((state.lamp ? 0 : 1) - dark) * (still ? 1 : ease(state.lamp ? 6 : 1.3)); open += (state.bloom - open) * (still ? 1 : ease(1.1));
+    update(time, ease) {
+      lampLevel += ((state.lamp ? 1 : 0) - lampLevel) * ease(state.lamp ? 12 : 9); dark += ((state.lamp ? 0 : 1) - dark) * ease(state.lamp ? 6 : 1.3); open += (state.bloom - open) * ease(1.1);
       bulb.intensity = 11 * lampLevel; tubeMat.color.setRGB(11, 8.6, 8.6).multiplyScalar(lampLevel).addScalar(.02); dusk.intensity = .22 + lampLevel * .75; tint.copy(warm); const breath = .85 + .15 * Math.sin(time * .8);
       glow.dark.value = dark; domeMat.opacity = .11 - dark * .08; cold.intensity = dark * 1.1 * breath; capMat.emissiveIntensity = .05 + dark * 2.3 * breath; stalkMat.emissiveIntensity = dark * .8; petalMat.emissiveIntensity = dark * (.25 + open * .9) + open * .06;
       petals.forEach(([m, outer], i) => { m.rotation.x = (outer ? .12 : .06) + open * (outer ? 1.18 : .62) + Math.sin(time * .9 + i) * .02 * open; });

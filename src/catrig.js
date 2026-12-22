@@ -74,17 +74,20 @@ export function weigh(position, joints, tail) {
 // pos, yaw: 부모 좌표에서 고양이가 있는 바닥 자리와 바라보는 방향. scale: 몸 크기
 export function createMover(scale, hurry = 1) {
   const bones = createSkeleton(), p = { ...POSES.sit }, speed = Object.fromEntries(KEYS.map(k => [k, 0])), pos = V(0, 0, 0), from = V(0, 0, 0), goal = V(0, 0, 0), stance = V(0, 0, 0), q = V(0, 0, 0), feet = Array.from({ length: 4 }, () => ({ at: V(0, 0, 0), from: V(0, 0, 0), local: V(0, 0, 0), step: 1, down: true }));
-  let yaw = 0, turn = 0, want = 0, face = 0, phase = 'sit', t = 0, u = 0, span = 1, arc = 0, path = [], pitch = 0, pitchV = 0, bendy = 0, look = 0, nod = 0, sway = 0, drop = 0, clock = 0, excited = 0, wiggle = .4; const lag = Array.from({ length: TAIL }, () => [0, 0, 0, 0]), x = { ...calmly(p), feet: feet.map(f => f.local), wave: (i, up) => lag[i][up ? 2 : 0] };
+  let yaw = 0, turn = 0, want = 0, face = 0, phase = 'sit', t = 0, u = 0, span = 1, arc = 0, path = [], pitch = 0, pitchV = 0, bendy = 0, look = 0, nod = 0, sway = 0, drop = 0, clock = 0, excited = 0, wiggle = .4, pace = 0, route = []; const lag = Array.from({ length: TAIL }, () => [0, 0, 0, 0]), x = { ...calmly(p), feet: feet.map(f => f.local), wave: (i, up) => lag[i][up ? 2 : 0] };
   const world = (v, out, a = yaw) => { const c = cos(a), s = sin(a); return out.set(pos.x + (v.x * c + v.z * s) * scale, pos.y + v.y * scale, pos.z + (-v.x * s + v.z * c) * scale); };
   const local = (v, out) => { const X = (v.x - pos.x) / scale, Z = (v.z - pos.z) / scale, c = cos(yaw), s = sin(yaw); return out.set(X * c - Z * s, (v.y - pos.y) / scale, X * s + Z * c); };
   const home = (i, out) => out.set((i % 2 ? 1 : -1) * (i < 2 ? p.fx : p.hx), .009, i < 2 ? p.fz : p.hz), near = a => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
   const go = next => { phase = next; t = 0; };
-  function aim() { const n = path.shift(); from.copy(pos); goal.copy(n.to); const dx = goal.x - pos.x, dz = goal.z - pos.z; want = yaw + near(Math.atan2(-dx, -dz) - yaw); if (n.stance) stance.copy(n.stance); else stance.copy(pos); const l = Math.hypot(dx, dz), h = goal.y - pos.y; span = .4 + .1 * Math.hypot(l, h); arc = .1 + l * .11 + max(0, h) * .06; if (n.span) [span, arc] = n.span; go('rise'); }
+  function aim() { const n = path.shift(); from.copy(pos); goal.copy(n.to); const dx = goal.x - pos.x, dz = goal.z - pos.z; want = yaw + near(Math.atan2(-dx, -dz) - yaw); if (n.stance) stance.copy(n.stance); else stance.copy(pos); const l = Math.hypot(dx, dz), h = goal.y - pos.y; span = .4 + .1 * Math.hypot(l, h); arc = .1 + l * .11 + max(0, h) * .06; if (n.span) [span, arc] = n.span; route = n.walk ? n.walk.slice() : []; if (route.length) want = heading(route[0]); go('rise'); }
+  const heading = v => yaw + near(Math.atan2(pos.x - v.x, pos.z - v.z) - yaw);
   function stand(at, angle) { pos.copy(at); yaw = want = face = angle; turn = 0; Object.assign(p, POSES.sit); for (const k of KEYS) speed[k] = 0; pitch = pitchV = bendy = look = nod = sway = 0; path = []; phase = 'sit'; feet.forEach((f, i) => { world(home(i, q), f.at); f.step = 1; f.down = true; x.limp[i] = 0; }); pose(); }
   const spring = (pose, k, h) => { for (const key of KEYS) { speed[key] += ((pose[key] - p[key]) * k * k - speed[key] * 2 * k) * h; p[key] += speed[key] * h; } };
   function tick(h, still) {
     t += h; clock += h; const elev = Math.atan2(goal.y - pos.y, Math.hypot(goal.x - pos.x, goal.z - pos.z)); let pose = POSES.sit, k = 9, tilt = 0, eye = still.look, up = still.nod, k2 = 7; const turning = near(want - yaw);
-    if (phase === 'rise') { pose = POSES.stand; k = 9; eye = clamp(turning * 1.1, -1.4, 1.4); up = clamp(elev * .3, -.3, .5); pos.lerp(stance, 1 - Math.exp(-h * 3)); if (t > .4 && Math.abs(turning) < .22) go('aim'); }
+    if (phase === 'rise') { pose = POSES.stand; k = 9; eye = clamp(turning * 1.1, -1.4, 1.4); up = clamp(elev * .3, -.3, .5); pos.lerp(stance, 1 - Math.exp(-h * 3)); if (t > .34 && Math.abs(turning) < .3) go(route.length ? 'walk' : 'aim'); }
+    else if (phase === 'walk') { // 한 발씩 디디며 걸어간다
+      pose = POSES.stand; k = 9; const v = route[0], left = Math.hypot(v.x - pos.x, v.z - pos.z); pace += (min(.95, left * 3.2 + .1) - pace) * min(1, h * 6); eye = sin(clock * 2) * .12; up = -.12; pos.lerp(v, min(1, pace * h / max(left, 1e-4))); if (left < .03) { route.shift(); stance.copy(pos); pace = 0; want = route.length ? heading(route[0]) : heading(goal); go(route.length ? 'walk' : 'rise'); } }
     else if (phase === 'aim') { pose = POSES.crouch; k = 10; eye = 0; up = clamp(elev * .75, -.5, .9); pos.lerp(stance, 1 - Math.exp(-h * 5)); if (t > .42 + wiggle) { from.copy(pos); go('air'); u = 0; drop = 0; feet[0].down = feet[1].down = false; } }
     else if (phase === 'air') {
       u = min(1, u + h / span * min(1, .25 + t / .13)); const was = pos.y; pos.lerpVectors(from, goal, u); pos.y += arc * 4 * u * (1 - u); const vy = (pos.y - was) / h, vh = Math.hypot(goal.x - from.x, goal.z - from.z) / span + .4; tilt = clamp(Math.atan2(vy, vh) * .72, -.7, 1.1); pose = u < .3 ? POSES.reach : u < .72 ? POSES.tuck : POSES.reach; k = 13; k2 = 12; eye = 0; up = -tilt * .4 + (u > .6 ? -.25 : .1); if (u > .9) tilt *= .5;
@@ -93,15 +96,15 @@ export function createMover(scale, hurry = 1) {
     else if (phase === 'land') { pose = t < .16 ? POSES.land : POSES.stand; k = t < .16 ? 20 : 9; eye = path.length ? 0 : .2; if (t > .07) for (const i of [2, 3]) if (!feet[i].down) { world(home(i, q), feet[i].at); feet[i].at.y = pos.y + .009 * scale; feet[i].down = true; feet[i].step = 1; } if (t > (path.length ? .3 : .5)) { if (path.length) aim(); else { want = yaw + near(face - yaw); go('settle'); } } }
     else if (phase === 'settle') { pose = POSES.stand; eye = clamp(turning, -1.2, 1.2); if (Math.abs(turning) < .3) go('sit'); }
     spring(pose, k, h);
-    const steer = phase === 'aim' || phase === 'rise' || phase === 'settle' || phase === 'sit' ? 1 : 0; turn += ((steer * turning * 30) - turn * 11) * h; if (steer) yaw += turn * h; bendy += (clamp(near(want - yaw) * .55 * steer + still.bend * (phase === 'sit'), -.7, .7) - bendy) * min(1, h * 9); look += (eye - look) * min(1, h * k2); nod += (up - nod) * min(1, h * 7);
+    const steer = phase === 'aim' || phase === 'rise' || phase === 'walk' || phase === 'settle' || phase === 'sit' ? 1 : 0; turn += ((steer * turning * 30) - turn * 11) * h; if (steer) yaw += turn * h; bendy += (clamp(near(want - yaw) * .55 * steer + still.bend * (phase === 'sit'), -.7, .7) - bendy) * min(1, h * 9); look += (eye - look) * min(1, h * k2); nod += (up - nod) * min(1, h * 7);
     pitchV += ((tilt - pitch) * 190 - pitchV * 25) * h; pitch += pitchV * h;
     const shake = phase === 'aim' && t > .34 ? sin((t - .34) * 27) * .007 * min(1, (t - .34) * 8) : 0; sway += (shake - sway) * min(1, h * 30);
     // 발: 땅에 있으면 자리를 지키다가 몸에서 멀어지면 한 발씩 옮긴다
     const slack = (phase === 'sit' ? .006 : .024) * scale; let busy = [0, 0]; feet.forEach((f, i) => { if (f.step < 1) busy[i >> 1]++; });
     feet.forEach((f, i) => {
-      const pair = i >> 1; home(i, q); if (f.down) { x.limp[i] += (0 - x.limp[i]) * min(1, h * 22); const spot = world(q, stepTo);
+      const pair = i >> 1; home(i, q); if (phase === 'walk') q.z -= pace * .1 / scale; if (f.down) { x.limp[i] += (0 - x.limp[i]) * min(1, h * 22); const spot = world(q, stepTo);
         if (f.step >= 1 && !busy[pair] && spot.distanceTo(f.at) > slack && phase !== 'air' && !(i % 2 !== (Math.floor(clock * 5) + pair) % 2 && spot.distanceTo(f.at) < slack * 3)) { f.step = 0; f.from.copy(f.at); busy[pair]++; }
-        if (f.step < 1) { f.step = min(1, f.step + h / .17); const e = ease(f.step); f.at.lerpVectors(f.from, spot, e); f.at.y += sin(f.step * PI) * min(.03, f.from.distanceTo(spot) * .35) * scale; x.limp[i] = sin(f.step * PI) * .5; }
+        if (f.step < 1) { f.step = min(1, f.step + h / (phase === 'walk' ? .15 : .17)); const e = ease(f.step); f.at.lerpVectors(f.from, spot, e); f.at.y += sin(f.step * PI) * min(.03, f.from.distanceTo(spot) * .35) * scale; x.limp[i] = sin(f.step * PI) * .5; }
         const near_ = local(f.at, q); if (phase === 'land' || t < .12) f.local.lerp(near_, min(1, h * 38)); else f.local.lerp(near_, min(1, h * 90)); if (phase === 'air' && f.local.distanceTo(bones.joints.legs[i][0]) > .262) f.down = false; // 다 뻗으면 땅에서 떨어진다
       } else {
         x.limp[i] += (1 - x.limp[i]) * min(1, h * 16); const s = i % 2 ? 1 : -1, off = s * .012, g = pair ? (u < .3 ? [.02, .33] : u < .7 ? [.075, .06] : [.05, -.02]) : (u < .22 ? [.1, -.15] : u < .6 ? [.11, -.28] : [.0, -.235]), y = g[0] - .16, z = g[1] + off, c = cos(pitch), n = sin(pitch); q.set(s * (pair ? .038 : .032), .16 + y * c - z * n, z * c + y * n); f.local.lerp(q, min(1, h * 15));
@@ -116,7 +119,7 @@ export function createMover(scale, hurry = 1) {
   const api = {
     pos, bones, onLand: null, get yaw() { return yaw; }, get phase() { return phase; }, get busy() { return phase !== 'sit'; }, get progress() { return phase === 'air' ? u : 0; }, stand,
     set excited(v) { excited = v; }, set wiggle(v) { wiggle = v; }, set face(v) { face = v; if (phase === 'sit') { want = yaw + near(v - yaw); if (Math.abs(want - yaw) > .3) go('settle'); } },
-    // stops: [{ to, stance? 뛰기 전에 설 자리, span? [떠 있는 시간, 솟는 높이] }]. 차례로 뛰어간다
+    // stops: [{ to, walk? 먼저 걸어갈 자리들, stance? 뛰기 전에 설 자리, span? [떠 있는 시간, 솟는 높이] }]. 차례로 뛰어간다
     leap(stops) { path = stops.slice(); aim(); },
     update(dt, still = calm_) { let left = dt * hurry; while (left > 1e-5) { const h = min(left, 1 / 90); tick(h, still); left -= h; } pose(); return bones; },
   };

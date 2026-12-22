@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 import { fbm, noise, plain, surface, worldMapped } from './surfaces.js';
 import { THICKET, createPlants } from './ivy.js';
-import { NOISE, SCATTER, V, VERT, breathe, calm, camera, clock, onSize, pass, random, renderer, rtImage, small, view, weather } from './stage.js';
+import { NOISE, SCATTER, V, VERT, breathe, camera, clock, onSize, pass, random, renderer, rtImage, small, view, weather } from './stage.js';
 
 export const rnd = random(11);
 export const WIN = { w: 1.9, h: 1.3 };       // 창문 구멍 (미터). 벽 앞면이 z = 0
@@ -279,8 +279,8 @@ export function createWindow(sound, canvas) {
     },
     // 방 앞에 선 카메라의 자리. near는 창에 다가선 정도(0~1)
     pose(look, near, time) {
-      const n = near * near * (3 - 2 * near), d = dist * (1 - n * .56), idle = calm.on ? 0 : 1;
-      pose.position.set(look.x * .66 + Math.sin(time * .21) * .06 * idle, .07 - look.y * .3 + Math.sin(time * .17) * .03 * idle, d - Math.abs(look.x) * .1);
+      const n = near * near * (3 - 2 * near), d = dist * (1 - n * .56);
+      pose.position.set(look.x * .66 + Math.sin(time * .21) * .06, .07 - look.y * .3 + Math.sin(time * .17) * .03, d - Math.abs(look.x) * .1);
       pose.target.set(look.x * .07 + n * .12, -.02 - look.y * .03 - n * .08, -.35); return pose;
     },
     leave() { wiping = null; room?.leave?.(); },
@@ -293,10 +293,10 @@ export function createWindow(sound, canvas) {
     up(e) { if (wiping && moved < 8) { const name = touching(e); if (name === 'anywhere') room.anywhere(ray.ray); else if (name) room.acts[name](); } wiping = null; },
     cancel() { wiping = null; },
     render(dt, time) {
-      const still = calm.on; room.update(time, k => 1 - Math.exp(-dt * k), still); const lit = room.lamp;
+      room.update(time, k => 1 - Math.exp(-dt * k), dt); const lit = room.lamp;
       spill.intensity = room.spill[1] * lit; room.scene.environmentIntensity = PROBE * (.035 + .965 * lit); glassMat.uniforms.lampOn.value = lit; glassMat.uniforms.tint.value.copy(room.tint || tint);
-      if (!still && (refog += dt) > .25 && !wiping) { refog = 0; mg.fillStyle = room.steaming ? mistColor(.014) : 'rgba(0,0,0,.02)'; mg.fillRect(0, 0, 768, 512); maskTex.needsUpdate = true; }
-      rainMat.uniforms.time.value = glassMat.uniforms.time.value = time; rain.visible = splash.visible = !still && weather.pour.value > .03; rainGeo.instanceCount = Math.round(RAIN * Math.min(1, weather.pour.value)); splashGeo.instanceCount = Math.round(60 * Math.min(1, weather.pour.value));
+      if ((refog += dt) > .25 && !wiping) { refog = 0; mg.fillStyle = room.steaming ? mistColor(.014) : 'rgba(0,0,0,.02)'; mg.fillRect(0, 0, 768, 512); maskTex.needsUpdate = true; }
+      rainMat.uniforms.time.value = glassMat.uniforms.time.value = time; rain.visible = splash.visible = weather.pour.value > .03; rainGeo.instanceCount = Math.round(RAIN * Math.min(1, weather.pour.value)); splashGeo.instanceCount = Math.round(60 * Math.min(1, weather.pour.value));
       /* 축소본은 두 장면을 다 그린 뒤 한 번만 만든다 */
       renderer.setRenderTarget(rtScene); renderer.clear(); rtScene.texture.generateMipmaps = false; renderer.render(scene, camera); rtScene.texture.generateMipmaps = true; renderer.render(room.scene, camera);
       glassMat.uniforms.vp.value.copy(view.vp); glassMat.uniforms.inv.value.copy(view.inv); glassMat.uniforms.eye.value.copy(camera.position);
