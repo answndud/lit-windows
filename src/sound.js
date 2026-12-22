@@ -73,6 +73,7 @@ export function createSound() {
     },
     indoors(inside) { if (ac) rainFilter.frequency.setTargetAtTime(inside ? 520 : 7000, ac.currentTime, 0.4); },
     tone, puff,
+    thunder(delay = 1.1) { for (const [f, g, d, t] of [[95, .5, 1.1, 0], [60, .7, 2.6, .25], [140, .22, .7, .1], [48, .5, 3.6, .9]]) puff(f, { gain: g, decay: d, q: .6, delay: delay + t }); },
     tick(up) { puff(up ? 3200 : 2100, { gain: 0.16, decay: 0.03, q: 2 }); tone(up ? 520 : 380, { gain: 0.03, decay: 0.05 }); },
   };
 }

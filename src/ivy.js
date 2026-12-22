@@ -2,6 +2,12 @@
 import * as THREE from 'three';
 import { noise, plain, surface } from './surfaces.js';
 
+export const STEMS = [
+  [[-1.75, -3], [-1.6, -1.6], [-1.72, -.7], [-1.45, .1], [-1.52, .75], [-1.2, 1.12], [-.72, 1.16], [-.25, 1.3], [.2, 1.24]],
+  [[-1.6, -1.6], [-1.32, -1.1], [-1.4, -.55], [-1.16, -.2], [-1.2, .3]], [[-1.52, .75], [-1.75, 1.2], [-1.4, 1.7], [-.8, 1.75], [-.1, 2], [.7, 1.85]],
+  [[-1.2, 1.12], [-1.05, .95], [-1.0, .7]], [[-.72, 1.16], [-.62, .98], [-.66, .82]], [[-1.72, -.7], [-2.05, -.1], [-1.95, .7], [-2.2, 1.4]], [[-1.32, -1.1], [-.9, -1.2], [-.5, -1.05], [-.1, -1.22]],
+];
+
 function leafGeometry(lobes) {
   const p = [0, 0, .06], uv = [.5, .5], index = [], N = 30;
   for (let ring = 1; ring < 3; ring++) for (let i = 0; i < N; i++) {
@@ -31,13 +37,8 @@ export function createPlants(scene, time, rnd, lintel) {
     m.castShadow = m.receiveShadow = true; parent.add(m); return m;
   };
   /* 담쟁이 줄기를 따라 잎을 붙인다 */
-  const stems = [
-    [[-1.75, -3], [-1.6, -1.6], [-1.72, -.7], [-1.45, .1], [-1.52, .75], [-1.2, 1.12], [-.72, 1.16], [-.25, 1.3], [.2, 1.24]],
-    [[-1.6, -1.6], [-1.32, -1.1], [-1.4, -.55], [-1.16, -.2], [-1.2, .3]], [[-1.52, .75], [-1.75, 1.2], [-1.4, 1.7], [-.8, 1.75], [-.1, 2], [.7, 1.85]],
-    [[-1.2, 1.12], [-1.05, .95], [-1.0, .7]], [[-.72, 1.16], [-.62, .98], [-.66, .82]], [[-1.72, -.7], [-2.05, -.1], [-1.95, .7], [-2.2, 1.4]], [[-1.32, -1.1], [-.9, -1.2], [-.5, -1.05], [-.1, -1.22]],
-  ];
   const wood = plain({ color: '#3b2a20', roughness: .6 }), leaves = [], color = () => new THREE.Color().setHSL(.21 + rnd() * .15 - (rnd() < .12 ? .13 : 0), .12 + rnd() * .22, .26 + rnd() * .36);
-  for (const s of stems) {
+  for (const s of STEMS) {
     const c = new THREE.CatmullRomCurve3(s.map(([x, y]) => new THREE.Vector3(x, y, .012 + rnd() * .012))), n = Math.ceil(c.getLength() * 62);
     const t = new THREE.Mesh(new THREE.TubeGeometry(c, 40, .0055, 6), wood); t.castShadow = true; scene.add(t);
     for (let i = 0; i < n; i++) { const p = c.getPoint(rnd()), d = (rnd() - .5) * .2; p.x += d; p.y += (rnd() - .5) * .15; if (Math.abs(p.x) < .93 && p.y < lintel && p.y > -.7) continue; leaves.push({ p: [p.x, p.y, .03 + rnd() * .06], rx: -.35 - rnd() * .5, ry: (rnd() - .5) * 1, rz: Math.PI + (rnd() - .5) * 1.7 - d * 4, s: .035 + rnd() ** 1.6 * .055, c: color() }); }
