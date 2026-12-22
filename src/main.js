@@ -862,15 +862,19 @@ requestAnimationFrame(() =>
         await loadCloseup();
         await closeup.load('kitchen');
         // 휴대폰은 메모리를 아끼려고 파일만 받아 두고, 방은 들어갈 때 만든다
-        for (const id of ['plants', 'laundry', 'space', 'aquarium'])
-          if (small)
-            document.head.append(
-              Object.assign(document.createElement('link'), {
-                rel: 'modulepreload',
-                href: `./src/${id === 'plants' ? 'greenhouse' : id}.js`,
-              }),
-            );
-          else await closeup.load(id);
+        for (const id of ['plants', 'laundry', 'space', 'aquarium']) {
+          if (small) {
+            const link = document.createElement('link');
+            link.rel = 'modulepreload';
+            link.href = `./src/${id === 'plants' ? 'greenhouse' : id}.js`;
+            document.head.append(link);
+            continue;
+          }
+          // 창문을 드나드는 동안에는 쉰다. 그때 만들면 움직임이 끊긴다
+          do await new Promise(done => setTimeout(done, 400));
+          while (phase === 'loading' || phase === 'moving');
+          await closeup.load(id);
+        }
       } catch (error) {
         console.warn(error);
         return;
