@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 import { fbm, noise, plain, surface, worldMapped } from './surfaces.js';
-import { createPlants } from './ivy.js';
+import { THICKET, createPlants } from './ivy.js';
 import { NOISE, SCATTER, V, VERT, breathe, calm, camera, clock, onSize, pass, random, renderer, rtImage, small, view, weather } from './stage.js';
 
 export const rnd = random(11);
@@ -167,7 +167,16 @@ const splash = new THREE.Mesh(splashGeo, new THREE.ShaderMaterial({ transparent:
   float h(float n){ return fract(sin(n) * 43758.5); } void main(){ float t = time * (1.1 + seed.z * .7) + seed.x * 9.; age = fract(t); id = floor(t) * .37 + seed.y * 40.; q = position.xy; vec3 c = vec3((h(id) - .5) * 2.06, -.646, .02 + h(id + 3.) * .16); c.y -= (c.z - .03) * .05; vec3 p = c + vec3(position.x * .085, (position.y + .5) * .07, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
   fragmentShader: `varying vec2 q; varying float age, id; float h(float n){ return fract(sin(n) * 43758.5); } void main(){ float a = 0., t = age * 2.4; for (int i = 0; i < 5; i++) { float f = float(i), vx = (h(id + f) - .5) * .9, vy = .55 + h(id + f * 3.1) * .75; vec2 p = vec2(vx * t, -.48 + vy * t - 1.15 * t * t); a += smoothstep(.034, .012, length((q - p) * vec2(1.2, 1.))) * step(-.5, p.y); } vec2 e = vec2(q.x, (q.y + .47) * 5.); float ring = smoothstep(.05, .0, abs(length(e) - age * .42)) * (1. - age); gl_FragColor = vec4(vec3(1., .72, .45) * (a * .9 + ring * .3) * step(t, 2.), 1.); }` }));
 splash.frustumCulled = false; scene.add(splash);
-createPlants(trims.kitchen, clock, rnd, WIN.h / 2 + .26);
+createPlants(trims.kitchen, clock, rnd, WIN.h / 2 + .26); createPlants(trims.plants, clock, random(23), WIN.h / 2 + .26, THICKET);
+/* 전경에서 창문 옆에 보이던 것들: 다가가도 같은 자리에 있어야 한다 */
+const shell = std({ color: '#c4c0b4', roughness: .5 }), slot = std({ color: '#1c1f23', roughness: .6 }), glow = std({ color: '#5a4a34', emissive: '#ffd9a0', emissiveIntensity: .28, roughness: .4 });
+function aircon(x, y, parent) {
+  box(.82, .58, .3, shell, x, y, .28, .02, parent); add(new THREE.CylinderGeometry(.24, .24, .012, 40), slot, x - .12, y, .432, parent).rotation.x = Math.PI / 2; for (let i = 0; i < 4; i++) { const b = box(.2, .085, .006, M.steel, x - .12 + Math.cos(i * 1.571 + .5) * .11, y + Math.sin(i * 1.571 + .5) * .11, .44, .002, parent); b.rotation.set(.3, 0, i * 1.571 + .5); }
+  for (let i = 1; i < 6; i++) add(new THREE.TorusGeometry(i * .046, .003, 6, 36), shell, x - .12, y, .455, parent); for (let i = 0; i < 6; i++) box(.16, .014, .01, slot, x + .28, y - .2 + i * .07, .432, .003, parent); for (const s of [-1, 1]) { box(.035, .035, .5, M.iron, x + s * .3, y - .31, .23, .004, parent); rod(V(x + s * .3, y - .32, .43), V(x + s * .3, y - .62, .02), .013, M.iron, parent); }
+  tube([V(x + .41, y - .1, .23), V(x + .55, y - .12, .18), V(x + .56, y - .6, .05), V(x + .52, y - 1.2, .04)], .022, shell, parent, 24, 8);
+}
+aircon(1.95, -1.05, trims.kitchen); aircon(1.55, -1.15, trims.plants);
+{ const x = 1.88, T = trims.plants; add(new THREE.PlaneGeometry(.42, .52), glow, x, .2, .012, T); for (const s of [-1, 1]) { box(.06, .62, .05, M.frame, x + s * .23, .2, .015, .006, T); box(.52, .06, .05, M.frame, x, .2 + s * .28, .015, .006, T); } box(.74, .075, .24, M.stone, x, -.15, .06, .01, T); add(new THREE.CylinderGeometry(.035, .035, 14, 20), M.pipe, -1.85, 0, .07, T); }
 fuse(trims.kitchen); fuse(trims.plants); fuse(scene, [trims.kitchen, trims.plants, rain, splash]);
 
 /* ---------- 유리: 장면을 먼저 그린 뒤 물방울로 굴절시킨다 ---------- */
@@ -261,6 +270,7 @@ export function createWindow(sound, canvas) {
     peek: id => built.get(id), // 이미 만든 방만
     async use(id) {
       const next = await self.load(id); if (next === room) return; room = next; clean(); for (const k in trims) trims[k].visible = k === id; street.shadow.needsUpdate = true;
+      const [px, py, pz, tx, ty, power] = room.street || [-3.6, 2.9, 1.25, .4, -.4, 80]; street.position.set(px, py, pz); street.target.position.set(tx, ty, 0); street.intensity = power; street.target.updateMatrixWorld();
       const [color, , x, y] = room.spill; spill.color.set(color); spill.position.set(x, y, -.42); glassMat.uniforms.bulbAt.value.copy(room.bulbAt);
     },
     resize() {

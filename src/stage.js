@@ -23,21 +23,23 @@ export const SCATTER = `float scatter(vec3 o,vec3 d,float len,vec3 l){ vec3 q=o-
 `;
 const target = options => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...options });
 const mips = { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true };
-export const rtImage = target(mips), rtGhost = target({}), rtBloom = target({});
+export const rtImage = target(mips), rtGhost = target(mips), rtBloom = target({});
 
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), quadScene = new THREE.Scene().add(quad), flat = new THREE.Camera(); quad.frustumCulled = false;
 export function pass(material, to) { quad.material = material; renderer.setRenderTarget(to); renderer.render(quadScene, flat); }
 
 const texel = { value: new THREE.Vector2() }, image = { value: rtImage.texture };
 const finalMat = new THREE.ShaderMaterial({
-  depthTest: false, depthWrite: false, uniforms: { t: image, texel, tBloom: { value: rtBloom.texture }, tGhost: { value: rtGhost.texture }, ghost: { value: 0 }, ghostVP: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, time: clock, aspect: { value: 1 }, dim: { value: 1 } }, vertexShader: VERT,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D t,tBloom,tGhost; uniform float time,aspect,ghost,dim; uniform vec2 texel; uniform mat4 ghostVP,inv; uniform vec3 eye;
+  depthTest: false, depthWrite: false, uniforms: { t: image, texel, tBloom: { value: rtBloom.texture }, tGhost: { value: rtGhost.texture }, ghost: { value: 0 }, cross_: { value: 0 }, hole: { value: new THREE.Vector2() }, ghostVP: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, eye: { value: V(0, 0, 0) }, time: clock, aspect: { value: 1 }, dim: { value: 1 } }, vertexShader: VERT,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D t,tBloom,tGhost; uniform float time,aspect,ghost,dim,cross_; uniform vec2 hole; uniform vec2 texel; uniform mat4 ghostVP,inv; uniform vec3 eye;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){ vec2 d=vUv-.5; vec3 c=textureLod(t,vUv,0.).rgb; vec3 E=textureLod(t,vUv+vec2(texel.x,0.),0.).rgb,W=textureLod(t,vUv-vec2(texel.x,0.),0.).rgb,N=textureLod(t,vUv+vec2(0.,texel.y),0.).rgb,S=textureLod(t,vUv-vec2(0.,texel.y),0.).rgb;
  vec3 L=vec3(.3,.59,.11); vec4 l=sqrt(vec4(dot(E,L),dot(W,L),dot(N,L),dot(S,L))); float m=sqrt(dot(c,L)),hi=max(m,max(max(l.x,l.y),max(l.z,l.w))),low=min(m,min(min(l.x,l.y),min(l.z,l.w)));
  float edge=smoothstep(.1,.28,(hi-low)/(hi+.08)); vec2 sl=vec2(l.x-l.y,l.z-l.w); vec2 dr=vec2(-sl.y,sl.x)/(max(abs(sl.x),abs(sl.y))+1e-4)*texel; vec3 along=(textureLod(t,vUv+dr*.5,0.).rgb+textureLod(t,vUv-dr*.5,0.).rgb+textureLod(t,vUv+dr*1.5,0.).rgb+textureLod(t,vUv-dr*1.5,0.).rgb)*.25;
  vec3 lo=(E+W+N+S)*.25; vec3 sharp=max(vec3(0.),c+clamp((c-lo)*.5,-.12*lo-.004,.12*lo+.004)); c=mix(sharp,along,edge*.8); vec3 b=texture2D(tBloom,vUv).rgb; c=mix(c,b,.13);
- if(ghost>.001){ vec4 f=inv*vec4(vUv*2.-1.,1.,1.); vec3 dir=f.xyz/f.w-eye; vec4 q=ghostVP*vec4(eye-dir*eye.z/dir.z,1.); vec2 g=q.xy/q.w*.5+.5; vec2 e=smoothstep(vec2(0.),vec2(.04),g)*smoothstep(vec2(0.),vec2(.04),1.-g); c=mix(c,texture2D(tGhost,g).rgb,ghost*e.x*e.y); }
+ if(ghost>.5){ vec4 f=inv*vec4(vUv*2.-1.,1.,1.); vec3 dir=f.xyz/f.w-eye,h=eye-dir*eye.z/dir.z; vec2 o=h.xy-hole; if(abs(o.x)<.92&&abs(o.y)<.62) h=eye-dir*(eye.z+.9)/dir.z; vec4 q=ghostVP*vec4(h,1.); vec2 g=q.xy/q.w*.5+.5; const float soft=.03; vec2 e=smoothstep(vec2(0.),vec2(soft),g)*smoothstep(vec2(0.),vec2(soft),1.-g);
+  float r=min(1.,length(o/vec2(3.,2.2))),fine=smoothstep(r*.45,r*.45+.55,cross_),tone=smoothstep(0.,1.,cross_); vec2 k=vec2(fine,tone); k=(1.-k)*e.x*e.y;
+  vec3 A=textureLod(tGhost,g,0.).rgb,lowA=textureLod(tGhost,g,5.).rgb+.004,lowB=textureLod(t,vUv,5.).rgb+.004; c=exp(mix(log(lowB),log(lowA),k.y))*mix(min(c/lowB,vec3(12.)),min(A/lowA,vec3(12.)),k.x); }
  c*=1.48*dim;
  d.x*=mix(1.,aspect,.4); c*=1.-smoothstep(.25,1.05,length(d))*.72; c=aces(c); c=mix(c,c*vec3(.94,.99,1.08),1.-smoothstep(0.,.4,dot(c,vec3(.33)))); c=pow(c,vec3(1./2.2));
  float g=fract(sin(dot(gl_FragCoord.xy+fract(time)*91.,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.028; gl_FragColor=vec4(c,1.);}` });
@@ -49,12 +51,13 @@ const copyMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, 
 export const view = { vp: new THREE.Matrix4(), inv: new THREE.Matrix4() };
 export function aimCamera() { camera.updateMatrixWorld(); view.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); view.inv.copy(view.vp).invert(); }
 export function present() { pass(bloomMat, rtBloom); finalMat.uniforms.inv.value.copy(view.inv); finalMat.uniforms.eye.value.copy(camera.position); pass(finalMat, null); }
-// 장면을 바꾸는 순간의 그림을 벽면(z = 0)에 붙여 두고 서서히 지운다. 두 장면을 함께 그리지 않아도 이어져 보인다.
-// 방마다 자기 창문을 원점으로 삼으므로, 얼린 그림은 건물 좌표로 바꿔 두고 쓸 때 다시 맞춘다. (x, y)는 지금 원점의 건물 좌표
-const frozen = new THREE.Matrix4(), shift = new THREE.Matrix4();
-export function freeze(x, y) { pass(copyMat, rtGhost); frozen.copy(view.vp).multiply(shift.makeTranslation(-x, -y, 0)); finalMat.uniforms.ghost.value = 1; }
-export function align(x, y) { finalMat.uniforms.ghostVP.value.copy(frozen).multiply(shift.makeTranslation(x, y, 0)); }
-export function thaw(dt) { const g = finalMat.uniforms.ghost; g.value = Math.max(0, g.value - dt / .7); }
+// 방으로 넘어가는 자리에서 본 건물 그림을 얼려 벽면(z = 0)에, 창문 안쪽은 방 깊이쯤에 붙여 두고 다가간 만큼 새 장면으로 바꾼다.
+// 큰 덩어리의 밝기와 색을 먼저 옮기고, 세부는 창문 가운데부터 바깥으로 또렷해진다. 두 장면을 함께 그리지 않아도 된다.
+// 나올 때도 같은 그림을 써서 들어갈 때와 거꾸로 이어진다. 얼린 그림은 건물 좌표이고, 방은 자기 창문이 원점이라 쓸 때 맞춘다. (x, y)는 지금 원점의 건물 좌표
+const frozen = new THREE.Matrix4(), shift = new THREE.Matrix4(), F = finalMat.uniforms;
+export function freeze() { pass(copyMat, rtGhost); frozen.copy(view.vp); F.ghost.value = 1; }
+// amount: 가까운 장면으로 넘어간 정도(0~1), (hx, hy): 지금 좌표에서 창문 가운데
+export function blend(x, y, hx, hy, amount) { F.ghostVP.value.copy(frozen).multiply(shift.makeTranslation(x, y, 0)); F.hole.value.set(hx, hy); F.cross_.value = amount; if (amount <= 0) F.ghost.value = 0; }
 export const dim = finalMat.uniforms.dim;
 
 /* ---------- 화면 크기: 그림은 예산 안의 해상도로 그리고 화면에는 선명하게 키운다 ---------- */

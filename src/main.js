@@ -1,5 +1,5 @@
 // 진행을 맡는다: 시작 → 불이 하나씩 켜지며 물러남 → 전경 → 창문 안으로 → 다시 전경.
-import { V, weather, aimCamera, calm, camera, canvas, clock, currentScale, dim, freeze, present, align, renderer, resize, thaw, tune } from './stage.js';
+import { V, weather, aimCamera, calm, camera, canvas, clock, currentScale, dim, freeze, present, blend, renderer, resize, tune } from './stage.js';
 import { WINDOWS, createCity } from './city.js';
 import { createMixer } from './mixer.js';
 import { createStay } from './stay.js';
@@ -20,19 +20,25 @@ function frameUp(time) {
   if (drift > 0 && !calm.on) { const k = smooth(drift), t = time * .045, zoom = k * (.2 - .16 * Math.cos(t * 1.7)); far.t.x += k * Math.sin(t) * 1.7; far.t.y += k * (Math.sin(t * .7) * .9 + zoom * 2.4); far.p.x += k * Math.sin(t * .83 + .4) * 2.4; far.p.y += k * Math.sin(t * .61) * .5; far.p.z *= 1 - zoom; } // 틀어 두는 동안 천천히 둘러본다
   const s = Math.max(9.5, 2.1 / (TAN * a)); start.p.set(look.x * .5, -1.2 - look.y * .3, s); start.t.set(0, -.13 * s, 0);
 }
+const NEARBY = 1.9; // 가까운 장면을 겹치기 시작하는 거리 (방 앞에 섰을 때의 몇 배)
+let returning = false;
 function placeCamera(time) {
-  frameUp(time);
-  const i = smooth(intro); let z = Math.exp(mix(Math.log(start.p.z), Math.log(far.p.z), i)), k = (z - start.p.z) / (far.p.z - start.p.z);
-  camera.position.lerpVectors(start.p, far.p, k); target.lerpVectors(start.t, far.t, k); let fov = 50;
-  let origin = false;
-  if (trip > 0 && closeup?.room) {
-    const e = smooth(trip), pose = closeup.pose(look, near, time); pose.position.x += spot.x; pose.position.y += spot.y; pose.target.x += spot.x; pose.target.y += spot.y; const z0 = camera.position.z, z1 = Math.exp(mix(Math.log(z0), Math.log(pose.position.z), e)), q = 1 - (z1 - z0) / (pose.position.z - z0);
-    camera.position.lerpVectors(pose.position, camera.position, q); target.lerpVectors(pose.target, target, q); fov = mix(34, 50, q);
-    const next = z1 < closeup.dist * 1.28; if (next !== inside) { if (!calm.on) freeze(...(inside ? [spot.x, spot.y] : [0, 0])); inside = next; } origin = inside;
-  } else if (inside) { inside = false; }
-  if (origin) { camera.position.x -= spot.x; camera.position.y -= spot.y; target.x -= spot.x; target.y -= spot.y; } align(origin ? spot.x : 0, origin ? spot.y : 0);
-  city.state.approach = trip > 0 && closeup ? smooth(trip) ** 2 : 0;
-  camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(target); aimCamera();
+  frameUp(time); if (!closeup?.room || !trip) inside = returning = false;
+  if (tripTo) returning = false;
+  else if (inside && !returning) { // 나오기 시작할 때, 방에서 건물로 바뀔 자리의 그림을 미리 한 장 그려 둔다
+    returning = true; if (!calm.on) { let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (aim(time, m) > NEARBY) lo = m; else hi = m; } aim(time, lo); point(lo); city.render(0, time, target); freeze(); }
+  }
+  const away = aim(time, trip), next = away < NEARBY; if (next && !inside && !calm.on) freeze(); inside = next;
+  if (inside) { camera.position.x -= spot.x; camera.position.y -= spot.y; target.x -= spot.x; target.y -= spot.y; }
+  blend(inside ? spot.x : 0, inside ? spot.y : 0, 0, 0, inside ? Math.min(1, (NEARBY - away) / (NEARBY - 1.01) + 1e-4) : 0); point(trip);
+}
+function point(trip) { city.state.approach = trip > 0 && closeup ? smooth(trip) ** 2 : 0; camera.updateProjectionMatrix(); camera.lookAt(target); aimCamera(); }
+// 건물 좌표로 카메라를 놓고, 방에서 떨어진 거리(방 앞에 섰을 때의 몇 배)를 돌려준다
+function aim(time, trip) {
+  const i = smooth(intro), z = Math.exp(mix(Math.log(start.p.z), Math.log(far.p.z), i)), k = (z - start.p.z) / (far.p.z - start.p.z);
+  camera.position.lerpVectors(start.p, far.p, k); target.lerpVectors(start.t, far.t, k); camera.fov = 50; if (!trip || !closeup?.room) return Infinity;
+  const pose = closeup.pose(look, near, time); pose.position.x += spot.x; pose.position.y += spot.y; pose.target.x += spot.x; pose.target.y += spot.y; const z0 = camera.position.z, z1 = Math.exp(mix(Math.log(z0), Math.log(pose.position.z), smooth(trip))), q = 1 - (z1 - z0) / (pose.position.z - z0);
+  camera.position.lerpVectors(pose.position, camera.position, q); target.lerpVectors(pose.target, target, q); camera.fov = mix(34, 50, q); return z1 / closeup.dist;
 }
 
 /* ---------- 창문 ---------- */
@@ -168,9 +174,9 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, .05); last = now; if (!calm.on) clock.value += dt; const time = clock.value, ease = k => 1 - Math.exp(-dt * k);
   look.x += (look.tx - look.x) * ease(3); look.y += (look.ty - look.y) * ease(3); near += (nearTo - near) * ease(3);
   if (phase !== 'start' && intro < 1) { intro = Math.min(1, intro + dt / (phase === 'waking' ? 7.6 : 1.6)); if (intro === 1 && phase === 'waking') settle(); }
-  const moving = phase === 'moving' && closeup?.room; if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.1));
+  const moving = phase === 'moving' && closeup?.room; if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.8));
   drift = Math.min(1, Math.max(0, drift + (stay.on ? dt / 9 : -dt / 2))); runStory(dt); blow(ease);
-  thaw(dt); placeCamera(time); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
+  placeCamera(time); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
   if (inside) closeup.render(dt, time); else city.render(dt, time, target);
   present(); if (moving && trip === tripTo) arrive();
 }

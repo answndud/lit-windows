@@ -228,7 +228,7 @@ void main(){ vec3 d=normalize(w-cameraPosition),r=reflect(d,vec3(0,0,1)); float 
   const rtRelief = new THREE.WebGLRenderTarget(1024, 780, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const heightMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying float z; void main(){ vec4 w=modelMatrix*vec4(position,1.); z=w.z; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying float z; void main(){ gl_FragColor=vec4(z+8.); }' });
   function bake() {
-    const hidden = scene.children.filter(o => o !== wall && o !== street); hidden.forEach(o => { o.visible = false; }); scene.overrideMaterial = heightMat; renderer.setRenderTarget(rtShadow); renderer.clear(); renderer.render(scene, lampCam);
+    const hidden = scene.children.filter(o => o !== wall && o !== street && o.visible); hidden.forEach(o => { o.visible = false; }); scene.overrideMaterial = heightMat; renderer.setRenderTarget(rtShadow); renderer.clear(); renderer.render(scene, lampCam);
     street.visible = false; const o = new THREE.OrthographicCamera(AREA.x, AREA.x + AREA.w, AREA.y + AREA.h, AREA.y, 0, 30); o.position.z = 8; o.updateMatrixWorld(); renderer.setRenderTarget(rtRelief); renderer.clear(); renderer.render(scene, o); street.visible = true; scene.overrideMaterial = null; hidden.forEach(m => { m.visible = true; }); renderer.setRenderTarget(null);
     shared.tShadow.value = rtShadow.depthTexture; shared.tRelief.value = rtRelief.texture;
   }

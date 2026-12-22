@@ -125,6 +125,7 @@ export function createRoom(sound) {
   const chime = (n, delay = 0, gain = .022) => { sound.tone(SCALE[n % 6], { gain, attack: .02, decay: 1.6, delay }); sound.tone(SCALE[n % 6] * 2.01, { gain: gain * .3, attack: .01, decay: .8, delay }); };
   return {
     scene, state, bulb, probeAt: V(0, .1, -1.1), hidden: [spores, can, bloom], bulbAt: V(0, .78, LAMP.z), tint, spill: ['#ff9fb0', 2.1, 0, .42], steaming: true, fog: 135,
+    street: [-2.4, -1.4, 2.1, 1.2, -1.5, 46],
     get lamp() { return lampLevel; }, get open() { return open; },
     zones: [['lamp', 0, .88, LAMP.z, .72, .12, .16], ['can', .63, -.49, F + .03, .14, .12, .12], ['dome', DOME.x, DOME.y + .22, DOME.z, .19, .22, .16], ['flower', FLOWER.x, -.33, F, .13, .24, .12]],
     labels: { lamp: '전등 켜고 끄기', can: '물 주기', dome: '유리 돔 두드리기', leaves: '잎 흔들기' },

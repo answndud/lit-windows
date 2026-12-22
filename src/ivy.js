@@ -22,7 +22,13 @@ export function leafGeometry(lobes) {
 }
 export const vein = (u, v) => { const x = Math.abs(u - .5), y = v - .3; let d = Math.abs(x) * 1.2; for (const k of [.55, 1.25, -.1]) d = Math.min(d, Math.abs(y - x * k) * .9 + (y < -.1 ? .1 : 0)); return Math.max(0, 1 - d * 32); };
 
-export function createPlants(scene, time, rnd, lintel) {
+// 식물 방 창문 왼쪽을 덮은 담쟁이
+export const THICKET = [
+  [[-2.05, -3], [-1.8, -1.7], [-1.95, -.7], [-1.6, .2], [-1.75, 1.1], [-1.5, 2.2]], [[-2.4, -3], [-2.3, -1], [-2.15, .4], [-2.3, 2]], [[-1.8, -1.7], [-1.45, -1.25], [-1.05, -1.4], [-.5, -1.25]],
+  [[-1.95, -.7], [-1.5, -.6], [-1.3, -.15]], [[-1.6, .2], [-1.32, .7], [-1.2, 1.15], [-.75, 1.35]], [[-2.15, .4], [-1.85, .8], [-1.95, 1.5]],
+];
+
+export function createPlants(scene, time, rnd, lintel, stems = STEMS) {
   const leaf = surface(128, 3, (u, v) => noise(u, v, 14, 3) * .25 - vein(u, v) * .22, (u, v) => { const k = vein(u, v), t = .75 + noise(u, v, 9, 7) * .5; return [.3 * t + k * .16, .4 * t + k * .14, .2 * t + k * .1, .34 + noise(u, v, 20, 5) * .35]; });
   const material = plain({ ...leaf, side: THREE.DoubleSide });
   material.onBeforeCompile = s => {
@@ -39,12 +45,12 @@ export function createPlants(scene, time, rnd, lintel) {
   };
   /* 담쟁이 줄기를 따라 잎을 붙인다 */
   const wood = plain({ color: '#3b2a20', roughness: .6 }), leaves = [], color = () => new THREE.Color().setHSL(.21 + rnd() * .15 - (rnd() < .12 ? .13 : 0), .12 + rnd() * .22, .26 + rnd() * .36);
-  for (const s of STEMS) {
+  for (const s of stems) {
     const c = new THREE.CatmullRomCurve3(s.map(([x, y]) => new THREE.Vector3(x, y, .012 + rnd() * .012))), n = Math.ceil(c.getLength() * 62);
     const t = new THREE.Mesh(new THREE.TubeGeometry(c, 40, .0055, 6), wood); t.castShadow = true; scene.add(t);
     for (let i = 0; i < n; i++) { const p = c.getPoint(rnd()), d = (rnd() - .5) * .2; p.x += d; p.y += (rnd() - .5) * .15; if (Math.abs(p.x) < .93 && p.y < lintel && p.y > -.7) continue; leaves.push({ p: [p.x, p.y, .03 + rnd() * .06], rx: -.35 - rnd() * .5, ry: (rnd() - .5) * 1, rz: Math.PI + (rnd() - .5) * 1.7 - d * 4, s: .035 + rnd() ** 1.6 * .055, c: color() }); }
   }
-  place(leafGeometry(true), leaves, material);
+  place(leafGeometry(true), leaves, material); if (stems !== STEMS) return;
   /* 창턱 오른쪽의 제라늄 */
   const pot = new THREE.Group(); pot.position.set(.83, -.638, .095); scene.add(pot);
   const clay = surface(128, 2, (u, v) => noise(u, v, 24, 2), (u, v, h) => { const t = .8 + h * .35, w = noise(u, v, 4, 9) > .62 ? .75 : 1; return [.55 * t * w, .27 * t * w, .17 * t * w, .45 + h * .4]; });
