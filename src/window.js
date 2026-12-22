@@ -228,7 +228,7 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }` });
 // 앞면: 유리의 크기와, 그 앞에 섰을 때 화면에 담을 높이와 폭 [세로 화면, 가로 화면], 김을 그리는 그림의 크기
-const HOUSE = { ...WIN, scene, high: 2.06, wide: [2.16, 2.16], ink: [768, 512], pen: 1, foggy: 1, inner: V(1, .62, .3), streetAt: V(-3.4, 2.7, 1.2), resize(w, h) { wall = layBricks(scene, wall, w, h, [[-WIN.w / 2 - .012, WIN.w / 2 + .012, -WIN.h / 2 - .1, WIN.h / 2 + .24]], LINTEL); street.shadow.needsUpdate = true; } };
+const HOUSE = { ...WIN, scene, high: 2.06, wide: [1.74, 2.16], ink: [768, 512], pen: 1, foggy: .8, inner: V(1, .62, .3), streetAt: V(-3.4, 2.7, 1.2), resize(w, h) { wall = layBricks(scene, wall, w, h, [[-WIN.w / 2 - .012, WIN.w / 2 + .012, -WIN.h / 2 - .1, WIN.h / 2 + .24]], LINTEL); street.shadow.needsUpdate = true; } };
 function beadsFor(front) { // 유리 크기마다 물방울 그림을 한 번 만들어 둔다
   if (front.beads) return front.beads; const t = new THREE.WebGLRenderTarget(2048, front.w > 3 ? 804 : 1400, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const material = new THREE.ShaderMaterial({ depthTest: false, uniforms: { half_: { value: new THREE.Vector2(front.w / 2, front.h / 2) }, many: { value: front.sparse || 1 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform vec2 half_; uniform float many; ${DROPS}

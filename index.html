@@ -17,7 +17,10 @@
 <body>
 <canvas id="view" aria-label="비 오는 밤, 창문마다 불이 켜진 벽돌 빌라"></canvas>
 <div class="wait" aria-hidden="true"></div>
+<div id="marks" aria-hidden="true"></div>
 <section id="start" aria-label="시작" hidden>
+  <h1>불 켜진 창문들</h1>
+  <p>비 오는 밤, 창문 안을 들여다보세요</p>
   <button id="with-sound" type="button">빗소리 켜기</button>
   <button id="silent" type="button">조용히 보기</button>
 </section>
@@ -29,8 +32,25 @@
 <div class="keys" id="windows" role="group" aria-label="창문" hidden></div>
 <div class="keys" id="things" role="group" aria-label="방 안의 물건" hidden></div>
 <p id="say" class="unseen" aria-live="polite"></p>
-<p id="sorry" hidden>이 기기에서는 3D 화면을 열 수 없습니다. 다른 브라우저로 열어 주세요.</p>
+<p id="notice" role="status"></p>
+<div id="sorry" role="alert" hidden><p></p><button type="button">다시 열기</button></div>
 <noscript>이 작품을 보려면 자바스크립트를 켜 주세요.</noscript>
+<script>
+// 본 코드를 받지 못해도 알려 줄 수 있도록 여기에 둔다
+(function () {
+  var box = document.getElementById('sorry'), view = document.getElementById('view');
+  function trouble(text, retry) { box.hidden = false; box.firstElementChild.textContent = text; box.lastElementChild.hidden = !retry; document.body.classList.add('trouble'); }
+  function failed(why) {
+    if (view.classList.contains('ready')) return;
+    clearTimeout(slow); if (/webgl/i.test(why)) trouble('이 기기에서는 3D 화면을 열 수 없습니다. 다른 브라우저로 열어 주세요.', false); else trouble('화면을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.', true);
+  }
+  var slow = setTimeout(function () { if (!view.classList.contains('ready')) trouble('아직 불러오는 중입니다. 조금만 더 기다려 주세요.', false); }, 20000);
+  box.lastElementChild.addEventListener('click', function () { location.reload(); });
+  addEventListener('error', function (e) { if (e.target === window) failed(e.message); else if (e.target.tagName === 'SCRIPT') failed(''); }, true);
+  addEventListener('unhandledrejection', function (e) { failed(String(e.reason && e.reason.message)); });
+  window.trouble = trouble; window.settled = function () { clearTimeout(slow); box.hidden = true; document.body.classList.remove('trouble'); };
+})();
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

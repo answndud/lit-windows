@@ -3,6 +3,7 @@ import { drawClock, showClock } from './clock.js';
 import { V, weather, aimCamera, camera, canvas, clock, currentScale, dim, freeze, present, blend, renderer, resize, tune } from './stage.js';
 import { WINDOWS, createCity } from './city.js';
 import { createMixer } from './mixer.js';
+import { createMarks } from './marks.js';
 import { createStay } from './stay.js';
 import { LAYERS, createSound } from './sound.js';
 
@@ -13,10 +14,12 @@ let closeup = null, closeupReady = null, spot = WINDOWS[0]; // closeup: 가까�
 /* ---------- 카메라 ---------- */
 const TAN = Math.tan(25 * Math.PI / 180), mix = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t);
 const look = { x: 0, y: 0, tx: 0, ty: 0 }, target = V(0, 0, 0), far = { p: V(0, 0, 0), t: V(0, 0, 0) }, top = { p: V(0, 0, 0), t: V(0, 0, 0) }, start = { p: V(0, 0, 0), t: V(0, 0, 0) };
+let lean = 0; // 바깥에 나온 고양이 쪽으로 다가선 정도
 let climb = 0, drift = 0, asleep = 0, phase = 'start', intro = 0, trip = 0, tripTo = 0, near = 0, nearTo = 0, inside = false;
 function frameUp(time) {
   const a = camera.aspect, tall = a < 1, d = Math.max(9.3 / TAN, (tall ? 7.5 : 7.4) / (TAN * a));
   far.p.set((tall ? 0 : -2.4) + look.x * d * .085 + Math.sin(time * .13) * .25, -3.1 - look.y * 1.2 + Math.sin(time * .1) * .12, d); far.t.set(1.2 + look.x * .5, tall ? -1.5 : -.75, 0);
+  if (lean > 0) { const k = smooth(lean) * (1 - smooth(climb)), c = stray.root.position; far.t.x += (c.x - far.t.x) * k * .5; far.t.y += (c.y - far.t.y) * k * .5; far.p.x += (c.x - far.p.x) * k * .35; far.p.y += (c.y - far.p.y) * k * .3; far.p.z *= 1 - k * (tall ? .4 : .26); }
   if (climb > 0) { const f = smooth(climb); top.p.set((tall ? 4.7 : 3.4) + look.x * 1.1 + Math.sin(time * .11) * .16, 9.2 - look.y * .5 + Math.sin(time * .09) * .1, tall ? 6.2 : 5.4); top.t.set(top.p.x + (tall ? -.2 : -.5) + look.x * 1.3, top.p.y + 1.75 - look.y * .5, top.p.z - 10); far.p.lerp(top.p, f); far.t.lerp(top.t, f * f * (2 - f)); } // 옥상에 오르면 지붕보다 높이 떠올라 하늘과 동네를 함께 본다
   if (drift > 0) { const k = smooth(drift), t = time * .045, zoom = k * (.2 - .16 * Math.cos(t * 1.7)); far.t.x += k * Math.sin(t) * 1.7; far.t.y += k * (Math.sin(t * .7) * .9 + zoom * 2.4); far.p.x += k * Math.sin(t * .83 + .4) * 2.4; far.p.y += k * Math.sin(t * .61) * .5; far.p.z *= 1 - zoom; } // 틀어 두는 동안 천천히 둘러본다
   const s = Math.max(9.5, 2.1 / (TAN * a)); start.p.set(look.x * .5, -1.2 - look.y * .3, s); start.t.set(0, -.13 * s, 0);
@@ -44,7 +47,8 @@ function aim(time, trip) {
 
 /* ---------- 창문 ---------- */
 const buttons = new Map(), corner = V(0, 0, 0);
-for (const w of WINDOWS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = w.enter ? `${w.label} 들여다보기` : `${w.label} 불 켜고 끄기`; b.addEventListener('click', () => press(w)); b.addEventListener('focus', () => { heat(w); }); b.addEventListener('blur', () => { heat(null); }); $('windows').append(b); buttons.set(w.id, b); }
+for (const w of WINDOWS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = w.enter ? `${w.label} 들여다보기` : `${w.label} 불 켜고 끄기`; b.addEventListener('click', () => press(w)); b.addEventListener('focus', () => { heat(w); const [x, y] = onScreen(w); b.style.left = `${Math.max(8, Math.min(innerWidth - b.offsetWidth - 8, x - b.offsetWidth / 2))}px`; b.style.top = `${Math.max(8, Math.min(innerHeight - 110, y + 8))}px`; }); b.addEventListener('blur', () => { heat(null); }); $('windows').append(b); buttons.set(w.id, b); }
+const onScreen = w => { corner.set(w.x, w.y - w.h / 2, w.z || 0).project(camera); return [(corner.x + 1) / 2 * innerWidth, (1 - corner.y) / 2 * innerHeight]; };
 function heat(w) { for (const v of WINDOWS) lights[v.id].hot = v === w; wake(); }
 function windowAt(x, y) { // 손가락으로도 누르기 쉽게 최소 44픽셀로 넓혀 찾는다
   let best = null, least = 1;
@@ -53,6 +57,13 @@ function windowAt(x, y) { // 손가락으로도 누르기 쉽게 최소 44픽셀
     const hw = Math.max(22, Math.abs((corner.x + 1) / 2 * innerWidth - cx)), hh = Math.max(22, Math.abs((1 - corner.y) / 2 * innerHeight - cy)), d = Math.max(Math.abs(x - cx) / hw, Math.abs(y - cy) / hh); if (d < least) { least = d; best = w; }
   }
   return best;
+}
+const marks = createMarks($('marks')), doors = WINDOWS.filter(w => w.enter).map(w => [w, marks.make(w.label)]), catMark = marks.make('고양이'); let introduced = 0, sat = 0, down_ = false;
+function mark(dt) { // 표시는 전경에서만 보인다. 이름은 처음 몇 초와 가리킬 때만
+  const open = phase === 'overview' && !stay.on && !asleep && !trip && climb < .15; if (open) introduced += dt; const out = step > 0 && step < 5 && !stray.busy; sat = open && out ? sat + dt : 0;
+  for (const [w, m] of doors) marks.place(m, open && !(step > 0 && step < 5), introduced < 9 || lights[w.id].hot, lights[w.id].hot, w.x, w.y, w.z || 0, w.w, w.h);
+  marks.place(catMark, sat > .6, sat < 7, false, stray.root.position.x, stray.root.position.y + .3, stray.root.position.z, .95, .95, 40);
+  const high = phase === 'overview' && (step === 5 || step === 6) && climb > .5; if (high !== down_) { down_ = high; if (phase !== 'room') { $('exit').hidden = !high; $('exit').textContent = '내려가기'; } }
 }
 const PHRASE = [659, 784, 880, 784, 659, 587, 523]; let sensor = 0, timers = [];
 function light(id, on, quiet) {
@@ -78,13 +89,13 @@ follow.type = 'button'; follow.textContent = '고양이 따라가기'; follow.hi
 const meow = (gain = .03) => { sound.tone(560, { type: 'triangle', gain, attack: .07, decay: .16, to: 820 }); sound.tone(820, { type: 'triangle', gain: gain * .9, attack: .04, decay: .3, to: 470, delay: .2 }); };
 const COMPANY = [null, null, 'piano', 'space', 'desk', 'attic']; // 고양이가 앉으면 불이 켜지는 창문
 stray.onLand = last => { sound.puff(260, { gain: .1, decay: .12, q: .8 }); if (last && COMPANY[step] && !lights[COMPANY[step]].on) light(COMPANY[step], true); };
-function moveCat(to) { step = to; gaze = 0; follow.hidden = step < 1 || step > 6; follow.textContent = step < 5 ? '고양이 따라가기' : '돌아가기'; hint = 0; $('say').textContent = ['고양이가 부엌으로 돌아왔습니다', '고양이가 창밖 실외기 위로 나갔습니다', '고양이가 발코니로 옮겨 갔습니다', '고양이가 우주 방 창턱으로 옮겨 갔습니다', '고양이가 위층 실외기로 옮겨 갔습니다', '고양이가 옥탑 지붕에 올라 달을 봅니다', '온 동네에 불이 켜집니다', '고양이가 집으로 돌아갑니다'][step]; }
+function moveCat(to) { step = to; gaze = 0; follow.hidden = step < 1 || step > 4; hint = 0; $('say').textContent = ['고양이가 부엌으로 돌아왔습니다', '고양이가 창밖 실외기 위로 나갔습니다', '고양이가 발코니로 옮겨 갔습니다', '고양이가 우주 방 창턱으로 옮겨 갔습니다', '고양이가 위층 실외기로 옮겨 갔습니다', '고양이가 옥탑 지붕에 올라 달을 봅니다', '온 동네에 불이 켜집니다', '고양이가 집으로 돌아갑니다'][step]; }
 function catAt(x, y) { if (step < 1 || step > 6) return false; corner.copy(stray.root.position); corner.y += .3; corner.project(camera); return Math.hypot((corner.x + 1) / 2 * innerWidth - x, (1 - corner.y) / 2 * innerHeight - y) < Math.max(26, innerHeight * (climb > .5 ? .075 : .035)); }
 function chase() { if (phase !== 'overview' || step < 1 || step > 6 || stray.busy) return; if (step > 4) return descend(); moveCat(step + 1); stray.go(step); meow(.018); wake(); }
 function finish() { moveCat(6); before = WINDOWS.map(w => lights[w.id].on); ending = 0; lit.clear(); meow(.035); stray.call(clock.value); wake(); }
 // 옥상에서 내려온다: 시점이 천천히 내려오는 동안 고양이는 왔던 길로 돌아가고, 번졌던 불빛은 하나씩 전으로 돌아간다
 function descend() {
-  if (phase !== 'overview' || step < 5 || step > 6 || stray.busy || climb < .3) return; const focused = document.activeElement === follow; moveCat(7); ending = -1; if (focused) buttons.get('kitchen').focus({ preventScroll: true });
+  if (phase !== 'overview' || step < 5 || step > 6 || stray.busy || climb < .3) return; const focused = [follow, $('exit')].includes(document.activeElement); moveCat(7); ending = -1; if (focused) buttons.get('kitchen').focus({ preventScroll: true });
   stray.home(); meow(.02); [494, 392, 330, 262, 196].forEach((n, i) => sound.tone(n, { gain: .012, attack: 1.8, decay: 5, delay: i * .7 }));
   if (before) WINDOWS.filter((w, i) => lights[w.id].on !== before[i]).forEach((w, i) => setTimeout(on => light(w.id, on, true), 1800 + i * 650, before[WINDOWS.indexOf(w)])); before = null; wake();
 }
@@ -121,7 +132,8 @@ function settle() { // 전경으로 바로 넘어간다
 $('with-sound').addEventListener('click', () => begin(true)); $('silent').addEventListener('click', () => begin(false));
 
 /* ---------- 드나들기: 주소의 #이름이 기준이다 ---------- */
-let pushed = false;
+let pushed = false, hush = 0;
+function notice(text) { const n = $('notice'); n.textContent = text; n.classList.add('shown'); clearTimeout(hush); hush = setTimeout(() => n.classList.remove('shown'), 7000); }
 const wanted = () => WINDOWS.find(w => w.enter && `#${w.id}` === location.hash) || null;
 function loadCloseup() { return closeupReady ??= import('./window.js').then(m => closeup = m.createWindow(sound, canvas)).catch(error => { closeupReady = null; throw error; }); }
 async function sync() {
@@ -129,7 +141,7 @@ async function sync() {
   const want = wanted();
   if (want && (phase === 'start' || phase === 'waking' || phase === 'overview')) {
     if (phase !== 'overview') { settle(); intro = 1; } phase = 'loading'; tripTo = 0; heat(null); canvas.style.cursor = 'progress'; $('windows').hidden = true;
-    try { await loadCloseup(); await closeup.use(want.id); } catch (error) { console.error(error); phase = 'overview'; $('windows').hidden = false; canvas.style.cursor = ''; history.replaceState(null, '', location.pathname); return; }
+    try { await loadCloseup(); await closeup.use(want.id); } catch (error) { console.warn(error); notice('창문 안을 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); phase = 'overview'; $('windows').hidden = false; canvas.style.cursor = ''; history.replaceState(null, '', location.pathname); return; }
     canvas.style.cursor = ''; spot = want; if (wanted() !== want) { phase = 'overview'; $('windows').hidden = false; return sync(); }
     closeup.room.state.lamp = lights[want.id].on; phase = 'moving'; tripTo = 1; sound.indoors(want.id); label(); sound.tone(160, { gain: .06, decay: .9, to: 70 }); wake();
   } else if (want !== spot && phase === 'room') {
@@ -139,7 +151,7 @@ async function sync() {
 function arrive() {
   if (tripTo) {
     phase = 'room'; const { acts, labels } = closeup.room; closeup.room.onGone = () => { moveCat(1); city.seat(false); stray.peep(); [...$('things').children].find(b => b.textContent === labels.cat)?.remove(); }; $('things').replaceChildren(...Object.entries(labels).filter(([k]) => k !== closeup.room.absent).map(([k, text]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', () => { acts[k](); wake(); }); return b; }));
-    $('exit').hidden = $('zoom').hidden = $('things').hidden = false; $('zoom').textContent = '다가가기'; $('exit').focus({ preventScroll: true, focusVisible: false });
+    $('exit').hidden = $('zoom').hidden = $('things').hidden = false; $('zoom').textContent = '다가가기'; $('exit').textContent = '나가기'; $('exit').focus({ preventScroll: true, focusVisible: false });
   } else { phase = 'overview'; near = 0; $('windows').hidden = false; buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false }); heat(null); if (step === 1) { stray.emerge(); meow(.025); } }
   sync();
 }
@@ -162,6 +174,7 @@ canvas.addEventListener('pointercancel', () => { down = null; closeup?.cancel();
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (phase === 'room') { nearTo = Math.min(1, Math.max(0, nearTo - e.deltaY * .0012)); wake(); } }, { passive: false });
 $('zoom').addEventListener('click', () => { nearTo = nearTo > .5 ? 0 : 1; $('zoom').textContent = nearTo ? '물러나기' : '다가가기'; wake(); });
 const label = createMixer(sound, $('sound'), $('mixer'));
+sound.onFail = l => { label(); if (l) notice(`${l.name} 소리를 불러오지 못했습니다. 소리 조절에서 이름을 누르면 다시 받습니다.`); };
 /* ---------- 틀어 두기 ---------- */
 const CLOCKWORK = WINDOWS.filter(w => w.id !== 'stairs').sort((a, b) => a.y - b.y || a.x - b.x); let kept = null; // 집중하는 동안 아래층부터 하나씩 켜진다
 const stay = createStay(sound, $('stay'), $('staying'), $('clock'), {
@@ -189,13 +202,18 @@ function frame(now) {
   if (phase !== 'start' && intro < 1) { intro = Math.min(1, intro + dt / (phase === 'waking' ? 7.6 : 1.6)); if (intro === 1 && phase === 'waking') settle(); }
   const moving = phase === 'moving' && closeup?.room; if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.8));
   showClock(stay.on, dt); drift = Math.min(1, Math.max(0, drift + (stay.on ? dt / 9 : -dt / 2))); runStory(dt); blow(ease);
-  placeCamera(time); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
+  { const near_ = step > 0 && step < 5 && !stay.on; lean = Math.min(1, Math.max(0, lean + (near_ ? dt / 2.6 : -dt / 2.6))); }
+  placeCamera(time); mark(dt); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
   if (inside) closeup.render(dt, time); else city.render(dt, time, target);
   present(); if (moving && trip === tripTo) arrive();
 }
 
+// 그래픽 연결이 끊기면 알리고, 되살아나면 처음부터 다시 그린다. 그림 대부분이 그래픽 메모리에만 있어 이어 그릴 수 없다
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); window.trouble('화면이 끊겼습니다. 곧 다시 열립니다.', true); });
+canvas.addEventListener('webglcontextrestored', () => location.reload());
+
 resize(); dim.value = 1; placeCamera(clock.value); await city.prepare(); wake();
 if (location.search.includes('perf')) window.app = { stay, moveCat, city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, chase, finish, story: () => ({ step, ending }), skip(s) { ending = s; }, summit() { moveCat(5); stray.place(5); city.seat(false); climb = .999; }, jump() { settle(); intro = 1; } };
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); await closeup.load('laundry'); wake(); if (window.app) app.loaded = true; }, 900);
+  canvas.classList.add('ready'); window.settled(); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { try { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); await closeup.load('laundry'); } catch (error) { console.warn(error); return; } wake(); if (window.app) app.loaded = true; }, 900);
 }));

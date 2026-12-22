@@ -42,7 +42,7 @@ void main(){ vec2 d=vUv-.5; vec3 c=textureLod(t,vUv,0.).rgb; vec3 E=textureLod(t
   float r=min(1.,length(o/(pane.xy*vec2(1.6,1.8)+vec2(1.5,1.1)))),fine=smoothstep(r*.45,r*.45+.55,cross_),tone=smoothstep(0.,1.,cross_); vec2 k=vec2(fine,tone); k=(1.-k)*e.x*e.y;
   vec3 A=textureLod(tGhost,g,0.).rgb,lowA=textureLod(tGhost,g,5.).rgb+.004,lowB=textureLod(t,vUv,5.).rgb+.004; c=exp(mix(log(lowB),log(lowA),k.y))*mix(min(c/lowB,vec3(12.)),min(A/lowA,vec3(12.)),k.x); }
  // 시계: 넓은 밝기만 회색으로 옮기고 벽돌결, 빗줄기, 창틀 같은 잔무늬는 그대로 남긴다
- if(clockOn>.001){ vec2 q=d*vec2(aspect,1.)/min(.86*aspect,.62)*vec2(1.,3.2)+.5; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ float ink=texture2D(tClock,q).r,shade=textureLod(tClock,q,5.).r; vec3 low=textureLod(t,vUv,4.).rgb+.003,fine=clamp(c/low,.35,2.2); float l=dot(low,L); vec3 grey=vec3(.30,.31,.33)*(.62+.38*smoothstep(0.,.35,l))*mix(vec3(1.),fine,.55); c*=1.-.42*shade*clockOn*smoothstep(.03,.4,l); c=mix(c,grey,ink*.62*clockOn); } }
+ if(clockOn>.001){ vec2 q=d*vec2(aspect,1.)/min(.86*aspect,.62)*vec2(1.,3.2)+.5; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ float ink=texture2D(tClock,q).r,shade=textureLod(tClock,q,5.).r; vec3 low=textureLod(t,vUv,4.).rgb+.003,fine=clamp(c/low,.35,2.2); float l=dot(low,L); vec3 grey=vec3(.30,.31,.33)*(.62+.38*smoothstep(0.,.35,l))*mix(vec3(1.),fine,.35); c*=1.-.62*shade*clockOn*smoothstep(.02,.3,l); c=mix(c,grey,ink*.8*clockOn); } }
  c*=1.48*dim;
  d.x*=mix(1.,aspect,.4); c*=1.-smoothstep(.25,1.05,length(d))*.72; c=aces(c); c=mix(c,c*vec3(.94,.99,1.08),1.-smoothstep(0.,.4,dot(c,vec3(.33)))); c=pow(c,vec3(1./2.2));
  float g=fract(sin(dot(gl_FragCoord.xy+fract(time)*91.,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.028; gl_FragColor=vec4(c,1.);}` });

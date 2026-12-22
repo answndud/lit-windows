@@ -12,7 +12,7 @@ const RISE = Float32Array.from({ length: 65 }, (_, i) => Math.sin(i / 64 * Math.
 
 export function createSound() {
   let ac = null, music = null, dark = false, master, guard, effects, outdoors, noise, on = false, inside = null, storm = 0;
-  const api = { onThunder: null, stay: false }, // stay: 다른 탭을 보는 동안에도 계속 튼다
+  const api = { onThunder: null, onFail: null, stay: false }, // stay: 다른 탭을 보는 동안에도 계속 튼다
     live = () => on && ac && ac.state === 'running';
 
   function boot() {
@@ -53,7 +53,7 @@ export function createSound() {
   async function settle(l) {
     if (!ac) return; if (l.place) return perform(l); l.bus.gain.setTargetAtTime(loudness(l), ac.currentTime, .25); const want = on && l.on && l.volume > 0;
     if (!want) { if (l.playing) stop(l); return; }
-    try { await fetchLayer(l); l.failed = false; } catch (error) { console.error('소리를 불러오지 못했습니다', error); l.failed = true; return; }
+    try { await fetchLayer(l); if (l.failed) { l.failed = false; api.onFail?.(null); } } catch (error) { console.warn('소리를 불러오지 못했습니다', error); if (!l.failed || on) { l.failed = true; api.onFail?.(l); } return; }
     if (!(on && l.on && l.volume > 0) || l.playing) return; l.playing = true; if (l.once) { clearTimeout(storm); storm = setTimeout(roll, between(1500, 5000)); } else { l.streams = l.buffers.map(() => ({ live: [] })); l.buffers.forEach((_, k) => flow(l, k)); }
   }
   const thunder = LAYERS.find(l => l.once);

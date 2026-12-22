@@ -1,0 +1,13 @@
+{
+  "name": "lit-windows",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 4173",
+    "test": "node tests/run.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0",
+    "prettier": "^3.0.0"
+  }
+}
