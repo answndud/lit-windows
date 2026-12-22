@@ -5,6 +5,7 @@ export const canvas = document.getElementById('view');
 export const small = Math.min(innerWidth, innerHeight) < 700;
 export const calm = { on: matchMedia('(prefers-reduced-motion: reduce)').matches };
 export const clock = { value: 40 };
+export const weather = { pour: { value: 1 }, wind: { value: 0 } }; // 비의 양(1이 보통)과 바람(0~1)
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.autoClear = false; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor('#000', 0);

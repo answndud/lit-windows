@@ -1,5 +1,5 @@
 // 진행을 맡는다: 시작 → 불이 하나씩 켜지며 물러남 → 전경 → 창문 안으로 → 다시 전경.
-import { V, aimCamera, calm, camera, canvas, clock, currentScale, dim, freeze, present, align, renderer, resize, thaw, tune } from './stage.js';
+import { V, weather, aimCamera, calm, camera, canvas, clock, currentScale, dim, freeze, present, align, renderer, resize, thaw, tune } from './stage.js';
 import { WINDOWS, createCity } from './city.js';
 import { createMixer } from './mixer.js';
 import { createSound } from './sound.js';
@@ -11,10 +11,11 @@ let closeup = null, closeupReady = null, spot = WINDOWS[0]; // closeup: 가까�
 /* ---------- 카메라 ---------- */
 const TAN = Math.tan(25 * Math.PI / 180), mix = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t);
 const look = { x: 0, y: 0, tx: 0, ty: 0 }, target = V(0, 0, 0), far = { p: V(0, 0, 0), t: V(0, 0, 0) }, start = { p: V(0, 0, 0), t: V(0, 0, 0) };
-let phase = 'start', intro = 0, trip = 0, tripTo = 0, near = 0, nearTo = 0, inside = false;
+let finale = 0, phase = 'start', intro = 0, trip = 0, tripTo = 0, near = 0, nearTo = 0, inside = false;
 function frameUp(time) {
   const a = camera.aspect, tall = a < 1, d = Math.max(9.3 / TAN, (tall ? 7.5 : 7.4) / (TAN * a)), idle = calm.on ? 0 : 1;
   far.p.set((tall ? 0 : -2.4) + look.x * d * .085 + Math.sin(time * .13) * .25 * idle, -3.1 - look.y * 1.2 + Math.sin(time * .1) * .12 * idle, d); far.t.set(1.2 + look.x * .5, tall ? -1.5 : -.75, 0);
+  if (finale > 0) { const f = smooth(finale), { moon, waveP } = city.shared; far.p.y += f * 3.4; far.p.z *= 1 + f * .14; far.t.y += f * 5.2; moon.value.copy(waveP.value).sub(far.p); moon.value.y += .3; moon.value.normalize(); } // 마지막에는 하늘을 올려다보고, 달은 고양이 뒤에 뜬다
   const s = Math.max(9.5, 2.1 / (TAN * a)); start.p.set(look.x * .5, -1.2 - look.y * .3, s); start.t.set(0, -.13 * s, 0);
 }
 function placeCamera(time) {
@@ -54,6 +55,25 @@ function press(w) { if (phase !== 'overview') return; if (w.enter) { pushed = tr
 function strike() { if (!calm.on) city.strike(clock.value); sound.thunder(); wake(); }
 sound.onThunder = () => { if (phase === 'overview' && !calm.on) city.strike(clock.value); }; // 먼저 번쩍이고 소리는 조금 뒤에 온다
 
+/* ---------- 고양이: 0 부엌에 있음, 1~5 바깥 자리, 6 옥상의 끝 장면 ---------- */
+const { stray } = city, follow = document.createElement('button'), HOLD = 46, OVER = 58; let step = 0, ending = -1, lit = new Set(), hint = 0;
+follow.type = 'button'; follow.textContent = '고양이 따라가기'; follow.hidden = true; follow.addEventListener('click', chase); $('windows').append(follow);
+const meow = (gain = .03) => { sound.tone(560, { type: 'triangle', gain, attack: .07, decay: .16, to: 820 }); sound.tone(820, { type: 'triangle', gain: gain * .9, attack: .04, decay: .3, to: 470, delay: .2 }); };
+const COMPANY = [null, null, 'piano', 'space', 'desk', 'attic']; // 고양이가 앉으면 불이 켜지는 창문
+stray.onLand = last => { sound.puff(260, { gain: .1, decay: .12, q: .8 }); if (last && COMPANY[step] && !lights[COMPANY[step]].on) light(COMPANY[step], true); };
+function moveCat(to) { step = to; follow.hidden = step < 1 || step > 5; hint = 0; $('say').textContent = ['고양이가 부엌으로 돌아왔습니다', '고양이가 창밖 실외기 위로 나갔습니다', '고양이가 발코니로 옮겨 갔습니다', '고양이가 우주 방 창턱으로 옮겨 갔습니다', '고양이가 위층 실외기로 옮겨 갔습니다', '고양이가 옥탑 지붕에 올라갔습니다', '온 동네에 불이 켜지고 비가 그칩니다'][step]; }
+function catAt(x, y) { if (step < 1 || step > 5) return false; corner.copy(stray.root.position); corner.y += .3; corner.project(camera); return Math.hypot((corner.x + 1) / 2 * innerWidth - x, (1 - corner.y) / 2 * innerHeight - y) < Math.max(26, innerHeight * .035); }
+function chase() { if (phase !== 'overview' || step < 1 || step > 5 || stray.busy) return; if (step === 5) return finish(); moveCat(step + 1); stray.go(step); meow(.018); wake(); }
+function finish() { moveCat(6); ending = calm.on ? 14 : 0; lit.clear(); meow(.035); stray.call(clock.value); if (calm.on) setTimeout(() => { ending = OVER; wake(); }, 40000); wake(); }
+const CHORD = [262, 330, 392, 494, 587, 659, 784, 880, 988, 1175, 1319, 1568];
+function runStory(dt) {
+  if (step > 0 && step < 6 && phase === 'overview' && (hint += dt) > 11) { hint = 0; stray.call(clock.value); meow(.012); } // 한동안 못 찾으면 살짝 운다
+  const { wave, waveOn, clear, waveP } = city.shared; if (ending < 0) return; ending += dt; const t = ending, back = Math.min(1, Math.max(0, (t - HOLD) / (OVER - HOLD)));
+  wave.value = Math.max(0, t - 1) * 1.6 + Math.max(0, t - 1) ** 2 * 1.15; waveOn.value = 1 - back; clear.value = smooth(Math.min(1, Math.max(0, (t - 3.5) / 6))) * (1 - back); finale = Math.min(1, Math.max(0, (t - 1.2) / 7)) * (1 - smooth(back));
+  for (const w of WINDOWS) if (!lit.has(w.id) && Math.hypot(w.x - waveP.value.x, w.y - waveP.value.y) < wave.value) { sound.tone(CHORD[lit.size % 12], { gain: .03, attack: .03, decay: 2.6 }); sound.tone(CHORD[lit.size % 12] / 2, { type: 'triangle', gain: .012, attack: .05, decay: 3 }); lit.add(w.id); if (t < HOLD) light(w.id, true, true); }
+  if (t >= OVER) { ending = -1; finale = waveOn.value = clear.value = wave.value = 0; moveCat(0); stray.place(0); city.seat(true); closeup?.peek('kitchen')?.comeHome(); }
+}
+
 /* ---------- 시작 ---------- */
 for (const w of WINDOWS) { const on = w.id === 'kitchen'; lights[w.id].on = on; lights[w.id].level = on ? 1 : 0; if (!w.enter) buttons.get(w.id).setAttribute('aria-pressed', on); }
 city.state.lamp = city.state.signs = false; city.state.rest = 0;
@@ -77,19 +97,19 @@ function loadCloseup() { return closeupReady ??= import('./window.js').then(m =>
 async function sync() {
   const want = wanted();
   if (want && (phase === 'start' || phase === 'waking' || phase === 'overview')) {
-    if (phase !== 'overview') { settle(); intro = 1; } phase = 'moving'; tripTo = 0; heat(null); canvas.style.cursor = 'progress'; $('windows').hidden = true;
+    if (phase !== 'overview') { settle(); intro = 1; } phase = 'loading'; tripTo = 0; heat(null); canvas.style.cursor = 'progress'; $('windows').hidden = true;
     try { await loadCloseup(); await closeup.use(want.id); } catch (error) { console.error(error); phase = 'overview'; $('windows').hidden = false; canvas.style.cursor = ''; history.replaceState(null, '', location.pathname); return; }
     canvas.style.cursor = ''; spot = want; if (wanted() !== want) { phase = 'overview'; $('windows').hidden = false; return sync(); }
-    closeup.room.state.lamp = lights[want.id].on; tripTo = 1; sound.indoors(true); sound.tone(160, { gain: .06, decay: .9, to: 70 }); if (calm.on) trip = 1; wake();
+    closeup.room.state.lamp = lights[want.id].on; phase = 'moving'; tripTo = 1; sound.indoors(true); sound.tone(160, { gain: .06, decay: .9, to: 70 }); if (calm.on) trip = 1; wake();
   } else if (want !== spot && phase === 'room') {
     phase = 'moving'; tripTo = 0; nearTo = 0; light(spot.id, closeup.room.state.lamp, true); closeup.leave(); sound.indoors(false); $('exit').hidden = $('zoom').hidden = $('things').hidden = true; canvas.style.cursor = ''; if (calm.on) { trip = 0; near = 0; } wake();
   }
 }
 function arrive() {
   if (tripTo) {
-    phase = 'room'; const { acts, labels } = closeup.room; $('things').replaceChildren(...Object.entries(labels).map(([k, text]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', () => { acts[k](); wake(); }); return b; }));
+    phase = 'room'; const { acts, labels } = closeup.room; closeup.room.onGone = () => { moveCat(1); city.seat(false); stray.place(1); [...$('things').children].find(b => b.textContent === labels.cat)?.remove(); }; $('things').replaceChildren(...Object.entries(labels).filter(([k]) => k !== closeup.room.absent).map(([k, text]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', () => { acts[k](); wake(); }); return b; }));
     $('exit').hidden = $('zoom').hidden = $('things').hidden = false; $('zoom').textContent = '다가가기'; $('exit').focus({ preventScroll: true, focusVisible: false });
-  } else { phase = 'overview'; near = 0; $('windows').hidden = false; buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false }); heat(null); }
+  } else { phase = 'overview'; near = 0; $('windows').hidden = false; buttons.get(spot.id).focus({ preventScroll: true, focusVisible: false }); heat(null); if (step === 1) { stray.call(clock.value); meow(.025); } }
   sync();
 }
 function goBack() { if (phase !== 'room') return; if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); sync(); } }
@@ -100,10 +120,10 @@ let down = null;
 canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, far: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch {} if (phase === 'room') closeup.down(e); wake(); });
 canvas.addEventListener('pointermove', e => {
   look.tx = e.clientX / innerWidth * 2 - 1; look.ty = e.clientY / innerHeight * 2 - 1; if (down) down.far = Math.max(down.far, Math.hypot(e.clientX - down.x, e.clientY - down.y)); wake();
-  if (phase === 'room') closeup.move(e); else if (phase === 'overview' && e.pointerType !== 'touch') { const w = windowAt(e.clientX, e.clientY); heat(w); canvas.style.cursor = w ? 'pointer' : ''; }
+  if (phase === 'room') closeup.move(e); else if (phase === 'overview' && e.pointerType !== 'touch') { const cat = catAt(e.clientX, e.clientY), w = cat ? null : windowAt(e.clientX, e.clientY); heat(w); canvas.style.cursor = w || cat ? 'pointer' : ''; }
 });
 canvas.addEventListener('pointerup', e => {
-  const tap = down && down.far < 10; down = null; wake(); if (phase === 'room') return closeup.up(e); if (!tap) return; if (phase === 'waking') { settle(); return; } if (phase !== 'overview') return;
+  const tap = down && down.far < 10; down = null; wake(); if (phase === 'room') return closeup.up(e); if (!tap) return; if (phase === 'waking') { settle(); return; } if (phase !== 'overview') return; if (catAt(e.clientX, e.clientY)) return chase();
   const w = windowAt(e.clientX, e.clientY); if (w) press(w); else if (1 - e.clientY / innerHeight * 2 > corner.set(1.2, 7.6, 0).project(camera).y) strike(); else { corner.set(-5.35, 1.4, 2.5).project(camera); if (Math.hypot((corner.x + 1) / 2 * innerWidth - e.clientX, (1 - corner.y) / 2 * innerHeight - e.clientY) < 34) { city.state.lamp = !city.state.lamp; sound.tick(city.state.lamp); } }
 });
 canvas.addEventListener('pointercancel', () => { down = null; closeup?.cancel(); });
@@ -119,18 +139,19 @@ let last = 0, awake = 0, looping = false;
 function wake() { awake = performance.now() + 1800; if (!looping) { looping = true; requestAnimationFrame(t => { last = t; frame(t); }); } }
 function frame(now) {
   if (calm.on && now > awake) { looping = false; return; }
-  requestAnimationFrame(frame); if (phase !== 'start' && phase !== 'moving') tune(now - last);
+  requestAnimationFrame(frame); if (phase !== 'start' && phase !== 'moving' && phase !== 'loading') tune(now - last);
   const dt = Math.min((now - last) / 1000, .05); last = now; if (!calm.on) clock.value += dt; const time = clock.value, ease = k => 1 - Math.exp(-dt * k);
   look.x += (look.tx - look.x) * ease(3); look.y += (look.ty - look.y) * ease(3); near += (nearTo - near) * ease(3);
   if (phase !== 'start' && intro < 1) { intro = Math.min(1, intro + dt / (phase === 'waking' ? 7.6 : 1.6)); if (intro === 1 && phase === 'waking') settle(); }
-  const moving = phase === 'moving' && closeup?.room && (tripTo || trip > 0); if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.1));
+  const moving = phase === 'moving' && closeup?.room; if (moving) trip = Math.min(1, Math.max(0, trip + (tripTo ? 1 : -1) * dt / 2.1));
+  runStory(dt); weather.pour.value = 1 - city.shared.clear.value;
   thaw(dt); placeCamera(time); city.state.rest = Math.min(1, Math.max(0, intro * 2 - .6));
   if (inside) closeup.render(dt, time); else city.render(dt, time, target);
   present(); if (moving && trip === tripTo) arrive();
 }
 
 resize(); dim.value = 1; placeCamera(clock.value); await city.prepare(); wake();
-if (location.search.includes('perf')) window.app = { city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, jump() { settle(); intro = 1; } };
+if (location.search.includes('perf')) window.app = { moveCat, city, lights, get closeup() { return closeup; }, sound, phase: () => phase, scale: currentScale, renderer, settle, chase, story: () => ({ step, ending }), skip(s) { ending = s; }, jump() { settle(); intro = 1; } };
 requestAnimationFrame(() => requestAnimationFrame(() => {
   canvas.classList.add('ready'); if (phase === 'start') $('start').hidden = false; sync(); setTimeout(async () => { await loadCloseup(); await closeup.load('kitchen'); await closeup.load('plants'); wake(); if (window.app) app.loaded = true; }, 900);
 }));

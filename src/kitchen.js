@@ -59,7 +59,7 @@ const puffs = []; { const c = document.createElement('canvas'); c.width = c.heig
 
 fuse(inside_, [cat, ...flames, ...puffs]);
 const NOTES = [392, 440, 523, 587, 659, 784], SONG = [2, 4, 5, 4, 2, 1, 2, null, 0, 1, 2, 4, 3, 1, null, null];
-const state = { lamp: true, fire: true, radio: false, stare: 0 };
+const state = { lamp: true, fire: true, radio: false, stare: 0, flee: 0, cat: true }, SEAT = cat.position.clone(), FACING = cat.rotation.y;
 let lampLevel = 1, fireLevel = 1, headTurn = 0, run = 0;
 
 export function createRoom(sound) {
@@ -73,13 +73,22 @@ export function createRoom(sound) {
     acts: {
       lamp() { state.lamp = !state.lamp; sound.tick(state.lamp); },
       pot() { state.fire = !state.fire; if (state.fire) { sound.puff(2600, { gain: .2, decay: .07 }); sound.puff(480, { gain: .16, decay: .5, delay: .07 }); } else sound.tick(false); },
-      cat() { state.stare = clock.value + 4.5; sound.tone(520, { type: 'triangle', gain: .035, attack: .05, decay: .22, to: 760 }); },
+      // 부르면 돌아보고, 잠시 뒤 창가를 떠난다
+      cat() { if (!state.cat || state.flee) return; state.flee = clock.value; state.stare = clock.value + 1.9; sound.tone(520, { type: 'triangle', gain: .035, attack: .05, decay: .22, to: 760 }); },
       radio() { state.radio = !state.radio; sound.puff(1700, { gain: .06, decay: .35 }); clearTimeout(run); if (state.radio) melody(); },
     },
-    leave() { clearTimeout(run); state.radio = false; },
+    leave() { clearTimeout(run); state.radio = false; if (state.flee) this.gone(); },
+    get absent() { return state.cat && !state.flee ? null : 'cat'; },
+    gone() { state.flee = 0; if (!state.cat) return; state.cat = cat.visible = false; bulb.shadow.needsUpdate = true; this.onGone?.(); },
+    comeHome() { state.cat = cat.visible = true; state.flee = 0; cat.position.copy(SEAT); cat.rotation.set(0, FACING, 0); cat.scale.setScalar(1.22); bulb.shadow.needsUpdate = true; },
     // 끓는 소리는 방에 다가갈수록 커진다
     simmer(near) { if (state.fire) sound.tone(150 + Math.random() * 260, { gain: .006 + near * .022, decay: .07, to: 420 + Math.random() * 300 }); },
-    update(time, ease) {
+    update(time, ease, still) {
+      if (state.flee) {
+        const p = time - state.flee, turn = Math.min(1, Math.max(0, (p - 1.7) / .3)), u = Math.max(0, (p - 2.15) / .5), crouch = Math.max(0, Math.min(1, (p - 1.8) / .25)) * (u > 0 ? 0 : 1);
+        if (still || u > 1) { sound.puff(300, { gain: .12, decay: .16, q: .8 }); this.gone(); }
+        else { cat.rotation.y = FACING - turn * 1.75; cat.scale.set(1.22, 1.22 * (1 - crouch * .22 + (u > 0 ? .12 : 0)), 1.22 * (1 + (u > 0 ? .3 : 0))); cat.position.set(SEAT.x + u * 1.05, SEAT.y + Math.sin(u * 2.4) * .34, SEAT.z); cat.rotation.x = u > 0 ? .5 - u * .5 : 0; bulb.shadow.needsUpdate = true; }
+      }
       lampLevel += ((state.lamp ? 1 : 0) - lampLevel) * ease(state.lamp ? 14 : 22); fireLevel += ((state.fire ? 1 : 0) - fireLevel) * ease(8);
       bulb.intensity = 9.5 * lampLevel; bulbGlow.color.setRGB(20, 11.5, 4.6).multiplyScalar(lampLevel).addScalar(.03); fire.intensity = fireLevel * (.05 + (1 - lampLevel) * .55);
       const stare = time < state.stare ? 1 : 0; headTurn += (stare - headTurn) * ease(stare ? 5 : 2.4);

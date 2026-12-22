@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { Bag } from './bag.js';
 import { STEMS } from './ivy.js';
-import { LIGHT, createRoom } from './rooms.js';
-import { NOISE, SCATTER, V, VERT, breathe, calm, camera, clock, onSize, pass, random, renderer, rtImage, small, view } from './stage.js';
+import { LIGHT, createRoom, resident } from './rooms.js';
+import { NOISE, SCATTER, V, VERT, breathe, calm, camera, clock, onSize, pass, random, renderer, rtImage, small, view, weather } from './stage.js';
 import { fbm, noise, surface } from './surfaces.js';
 
 const GROUND = -7.5, LEFT = -5.7, RIGHT = 8.1, ROOF = 4.75, rnd = random(5);
@@ -27,13 +27,14 @@ const holes = w => (w.holes || [[0, 0, w.w, w.h]]).map(([a, b, c, d]) => ({ x: w
 /* ---------- 재질: 도시 전체가 셰이더 하나를 함께 쓴다 ---------- */
 // 무늬: 1 벽돌, 2 콘크리트, 3 셔터, 4 먼 창문, 5 자판기, 6 타일, 7 우윳빛 유리, 8 흔들리는 잎
 const GLOWS = 18, glowP = Array.from({ length: GLOWS }, () => V(0, 0, 0)), glowC = Array.from({ length: GLOWS }, () => new THREE.Color(0, 0, 0));
-const shared = { time: clock, still: { value: 0 }, glowP: { value: glowP }, glowC: { value: glowC }, lampP: { value: LAMP }, lampC: { value: new THREE.Color('#ffb066') }, lampOn: { value: 1 }, flash: { value: 0 }, lampVP: { value: new THREE.Matrix4() }, tShadow: { value: null }, tRelief: { value: null }, tBrick: { value: null }, tBrickN: { value: null } };
+// wave: 옥상에서 번져 나간 불빛의 반지름, waveOn: 그 불빛이 남아 있는 정도, clear: 하늘이 갠 정도
+const shared = { ...weather, wave: { value: 0 }, waveOn: { value: 0 }, waveP: { value: V(5.2, ROOF + 2.9, -.75) }, clear: { value: 0 }, moon: { value: V(0, .3, -1) }, time: clock, still: { value: 0 }, glowP: { value: glowP }, glowC: { value: glowC }, lampP: { value: LAMP }, lampC: { value: new THREE.Color('#ffb066') }, lampOn: { value: 1 }, flash: { value: 0 }, lampVP: { value: new THREE.Matrix4() }, tShadow: { value: null }, tRelief: { value: null }, tBrick: { value: null }, tBrickN: { value: null } };
 const AREA = { x: -9, y: GROUND, w: 21, h: 16 }; // 벽 요철을 담는 범위
 const cityVertex = `attribute vec4 prop; uniform float time,still; varying vec3 vP,vN,vC; varying vec4 vK; varying vec2 vT;
 void main(){ vec3 q=position; if(prop.z>7.5){ float ph=q.x*7.+q.y*13.; q.xz+=still*prop.w*vec2(sin(time*1.3+ph),cos(time*1.7+ph))*.012+still*prop.w*sin(fract(time*.4+ph)*40.)*exp(-fract(time*.4+ph)*14.)*.02; }
  vec4 w=modelMatrix*vec4(q,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; vC=color; vK=prop; vT=uv; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const cityFragment = `varying vec3 vP,vN,vC; varying vec4 vK; varying vec2 vT;
-uniform sampler2D tShadow,tRelief,tBrick,tBrickN; uniform mat4 lampVP; uniform vec3 lampP,lampC,glowP[${GLOWS}],glowC[${GLOWS}]; uniform float lampOn,flash,time;
+uniform sampler2D tShadow,tRelief,tBrick,tBrickN; uniform mat4 lampVP; uniform vec3 lampP,lampC,glowP[${GLOWS}],glowC[${GLOWS}]; uniform float lampOn,flash,time,wave,waveOn; uniform vec3 waveP;
 ${NOISE}${LIGHT}
 void main(){ vec3 N=normalize(vN),W=normalize(cameraPosition-vP),c=vC; if(dot(N,W)<0.) N=-N; float rough=vK.x,e=vK.y,metal=0.; int p=int(vK.z+.5); if(p!=8) metal=min(vK.w,1.);
  vec2 wall=vec2(abs(N.x)>.7?vP.z:vP.x,vP.y); float big=vn(vP.xy*.42+vP.z),streak=vn(vec2((vP.x+vP.z)*1.9,vP.y*.13));
@@ -51,6 +52,7 @@ void main(){ vec3 N=normalize(vN),W=normalize(cameraPosition-vP),c=vC; if(dot(N,
  vec3 sky=vec3(.028,.042,.078)*(.75+.5*N.y)+vec3(.05,.032,.018)*max(0.,.4-N.y)*smoothstep(3.,-7.,vP.y); sky+=flash*vec3(.55,.68,1.)*max(0.,dot(N,normalize(vec3(.5,.6,.55))))*.75;
  o+=sky*ao*(c*(1.-metal)*2.2+(.04+metal*c)*(1.-rough)*2.*(1.+2.*pow(1.-max(0.,dot(N,W)),4.)));
  o*=mix(.6,1.,ao);
+ float far=distance(vP,waveP),lamps=0.; if(waveOn>.001){ float crest=exp(-pow((far-wave)*.55,2.)); o+=c*vec3(1.,.62,.3)*crest*waveOn*1.1; if(p==4){ vec3 k=h3(floor(vP.xy*1.1)+floor(vP.z)+5.); lamps=waveOn*smoothstep(wave,wave-1.5,far+k.x*3.); float unlit=step(e,.2); c=mix(c,mix(vec3(1.,.46,.14),vec3(1.,.74,.42),k.y),unlit*lamps*step(k.z,.88)); e+=lamps*(unlit*(.6+.9*k.y)+.25)+crest*waveOn*.8; } }
  if(p==4){ vec2 q=vT; vec3 k=h3(floor(vP.xy*1.7)+floor(vP.z)); float m=max(smoothstep(.03,.015,abs(q.x-.5)),max(step(.95,max(abs(q.x-.5),abs(q.y-.5))*2.),step(.94,abs(q.y-.5)*2.))); float cur=smoothstep(.02,.0,abs(q.x-.5)-.5+.32*k.x)*(.75+.25*sin(q.x*70.)); o=c*e*(.35+1.1*exp(-4.*length(q-vec2(.3+.4*k.y,.8)))+.25*q.y)*mix(1.,.55,1.-cur)*(1.-m)*(.75+.5*vn(q*vec2(6.,4.)+k.xy*30.)); }
  else if(p==5){ vec2 q=vT*vec2(6.,5.),f=fract(q)-.5; vec3 k=h3(floor(q)+3.); vec3 can=mix(mix(vec3(.9,.12,.08),vec3(.1,.35,.9),step(.35,k.x)),mix(vec3(.95,.7,.1),vec3(.15,.7,.35),step(.5,k.y)),step(.6,k.z)); float b=step(abs(f.x),.26)*step(abs(f.y+.05),.34); o=mix(vec3(.75,.9,1.),can*(1.1-.9*abs(f.x)*2.),b)*(1.-.85*step(.42,abs(f.y)))*e; }
  else if(p==7) o=c*e*(.45+.55*smoothstep(.9,.0,length(vT-vec2(.5,.75))))*(.9+.2*vn(vT*40.)); else o+=c*e;
@@ -157,6 +159,7 @@ function alley(b) {
   b.box(8.8, -3, -11, 3, 9, 3, '#4a4a50', STONE); pane(8.8, -1, -9.45, 1, 1.1, 1); pane(8.8, -4, -9.45, 1, 1.1, 1); b.box(-7.6, -4, -14, 5, 7, 3, '#5a5048', STONE); pane(-7.2, -2, -12.45, 1.2, 1.1, 1); pane(-7.8, -4.8, -12.45, 1.2, 1.1, 1);
   // 멀리 언덕을 덮은 집들
   for (let i = 0; i < 250; i++) { const d = rnd(), z = -22 - d * 62, x = (rnd() - .5) * (70 + d * 95), hill = -8 + d * 29 * (.62 + .38 * Math.cos(x * .032 + .5)) + Math.sin(x * .19) * 1.3, w = 2.6 + rnd() * 3.4, h = 3 + rnd() * 4 + (rnd() < .06 ? 7 : 0); b.box(x, hill + h / 2 - 4, z, w, h + 8, 3, new THREE.Color().setHSL(.04 + rnd() * .1, .1 + rnd() * .1, .1 + rnd() * .1), { r: .9 }); if (rnd() < .4) b.at(new THREE.ConeGeometry(w * .75, 1.3, 4), x, hill + h + .6, z, '#2a2a30', { ry: Math.PI / 4 }); const n = 1 + Math.floor(rnd() * 4); for (let k = 0; k < n; k++) { const t = rnd(); b.plane(x + (rnd() - .5) * (w - 1), hill + h * (.25 + rnd() * .65), z + 1.55, .7 + rnd() * .5, .8, t < .66 ? '#ffae5c' : t < .88 ? '#ffe6c0' : '#8ab8ff', { p: 4, e: 1.3 + rnd() * 1.8 }); } }
+  { const r = random(91); for (let i = 0; i < 620; i++) { const d = r(), z = -21 - d * 62, x = (r() - .5) * (70 + d * 95), hill = -8 + d * 29 * (.62 + .38 * Math.cos(x * .032 + .5)) + Math.sin(x * .19) * 1.3; b.plane(x, hill + .5 + r() * 4, z + 1.8, .7 + r() * .4, .8, '#0c1018', { p: 4, e: .1 }); } } // 불이 번질 때 켜지는 창문
   for (let i = 0; i < 26; i++) { const d = rnd(), z = -20 - d * 55, x = (rnd() - .5) * (60 + d * 80); b.ball(x, -3 + d * 17, z, .16, .16, .16, rnd() < .7 ? '#ffa850' : '#d8e8ff', { e: 9 }); }
 }
 
@@ -165,6 +168,30 @@ function sign(text, w, h, x, y, z, { bg, ink, power = 1.5, vertical, ry = 0 }) {
   const c = document.createElement('canvas'), k = 256 / Math.max(w, h) * 2; c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); const f = g.createLinearGradient(0, 0, 0, c.height); f.addColorStop(0, '#0004'); f.addColorStop(.35, '#0000'); f.addColorStop(1, '#0005'); g.fillStyle = f; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const letters = [...text], s = vertical ? c.width * .72 : c.height * .66; g.font = `800 ${s}px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif`; if (vertical) letters.forEach((l, i) => g.fillText(l, c.width / 2, c.height * (i + .5) / letters.length)); else g.fillText(text, c.width / 2, c.height * .53, c.width * .92);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(power, power, power), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; m.userData.power = power; return m;
+}
+
+/* ---------- 창밖으로 나온 고양이: 자리마다 거쳐 가는 발판이 있다 ---------- */
+export const PERCHES = [[], [[1.72, -.76, .3]], [[4.28, -.11, .12], [7, -.06, .82]], [[6.62, 2.35, .1]], [[4.28, 2.89, .12], [1.78, 2.64, .3]], [[2.6, ROOF + .97, 0], [5.2, ROOF + 2.7, -.75]]];
+function createStray() {
+  const FUR = '#0e0b0c', o = { r: .5 }, root = new THREE.Group(), piece = make => { const b = new Bag(); make(b); const m = b.mesh(cityMat); root.add(m); return m; };
+  const sit = piece(b => { b.ball(0, .1, 0, .1, .11, .095, FUR, o); b.ball(0, .21, .015, .07, .11, .068, FUR, o); for (const s of [-1, 1]) { b.limb([s * .035, .17, .06], [s * .035, .015, .085], .024, .02, FUR, o); b.ball(s * .035, .012, .1, .024, .014, .034, '#cfc4b4', o); } b.ball(0, .34, .04, .072, .062, .068, FUR, o); b.ball(0, .322, .1, .024, .018, .02, '#cfc4b4', o); for (const s of [-1, 1]) b.at(new THREE.ConeGeometry(.028, .07, 5), s * .042, .405, .03, FUR, { rz: -s * .2, r: .5 }); });
+  const eyes = piece(b => { for (const s of [-1, 1]) b.ball(s * .029, .348, .098, .015, .016, .009, '#ffd23a', { e: 3.2 }); });
+  const tail = piece(b => b.tube([[.05, .03, -.05], [.14, .02, -.02], [.2, .05, .03], [.21, .13, .04]], .018, FUR, o, 14, 6));
+  const run = piece(b => { b.limb([-.15, .17, 0], [.13, .2, 0], .075, .068, FUR, o); b.ball(.23, .27, 0, .068, .06, .06, FUR, o); for (const s of [-1, 1]) { b.at(new THREE.ConeGeometry(.026, .065, 5), .21, .33, s * .035, FUR, o); b.limb([.13, .17, s * .04], [.31, .1, s * .04], .026, .018, FUR, o); b.limb([-.15, .15, s * .04], [-.33, .07, s * .04], .034, .018, FUR, o); } b.ball(.286, .285, .035, .012, .014, .012, '#ffd23a', { e: 3 }); b.tube([[-.2, .2, 0], [-.33, .27, 0], [-.45, .26, 0]], .018, FUR, o, 10, 6); });
+  root.scale.setScalar(1.45); root.visible = false; let path = [], t = 0, land = 9, called = -9; const from = V(0, 0, 0), to = V(0, 0, 0);
+  const next = () => { from.copy(root.position); to.set(...path.shift()); t = 0; };
+  return {
+    root, get busy() { return t < 1 && root.visible && to.lengthSq() > 0; }, onLand: null,
+    place(i) { root.visible = i > 0; if (i > 0) { root.position.set(...PERCHES[i].at(-1)); to.copy(root.position); path = []; t = 1; } },
+    go(i) { if (calm.on) return this.place(i); path = PERCHES[i].slice(); next(); },
+    call(time) { called = time; },
+    update(dt, time) {
+      if (!root.visible) return; land += dt;
+      if (t < 1) { const l = from.distanceTo(to); t = Math.min(1, t + dt / (.34 + l * .12)); root.position.lerpVectors(from, to, t); root.position.y += Math.sin(t * Math.PI) * (.25 + l * .1); if (t === 1) { land = 0; this.onLand?.(path.length === 0); if (path.length) next(); } }
+      const air = t < 1, left = to.x < from.x, awake = Math.max(0, 1 - Math.abs(time - called - .7) / .7); run.visible = air; sit.visible = tail.visible = !air; eyes.visible = !air && time % 3.7 > .14;
+      root.rotation.set(0, air && left ? Math.PI : 0, air ? (.5 - t) * 1.1 : 0); sit.scale.y = 1 - .25 * Math.exp(-land * 9) + awake * .05; eyes.position.y = (sit.scale.y - 1) * .35; tail.rotation.y = Math.sin(time * 1.6) * .25 + Math.sin(time * 9) * awake * .3;
+    },
+  };
 }
 
 /* ---------- 조립 ---------- */
@@ -177,6 +204,8 @@ export async function createCity() {
   const fans = [[-2.05, 1.85], [1.95, -1.05], [7.55, -1.65]].map(([x, y]) => { const b = new Bag(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; b.box(Math.cos(a) * .11, Math.sin(a) * .11, 0, .2, .09, .004, '#7a7c7c', { rz: a, r: .5 }); } const m = b.mesh(cityMat); m.position.set(x - .12, y, .436); scene.add(m); return m; });
   // 가로등 전구는 따로 켜고 끈다
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(.1, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff' })); bulb.position.set(LAMP.x, 1.36, LAMP.z); bulb.scale.y = .8; scene.add(bulb);
+
+  const stray = createStray(); scene.add(stray.root);
 
   /* 방 */
   for (const w of WINDOWS) { rooms.set(w.id, createRoom(w.id, w, rnd)); scene.add(rooms.get(w.id).group); await breathe(); }
@@ -207,11 +236,11 @@ void main(){ vec3 d=normalize(w-cameraPosition),r=reflect(d,vec3(0,0,1)); float 
   /* ---------- 젖은 바닥: 뒤집힌 카메라로 본 골목을 물기에 따라 흐려 비춘다 ---------- */
   const rtMirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mirrorCam = new THREE.PerspectiveCamera(), mirrorVP = new THREE.Matrix4(); mirrorCam.layers.enable(1);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 40), new THREE.ShaderMaterial({ uniforms: { ...shared, tMirror: { value: rtMirror.texture }, mirrorVP: { value: mirrorVP } }, vertexShader: 'varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `varying vec3 vP; uniform sampler2D tMirror,tShadow; uniform mat4 mirrorVP,lampVP; uniform vec3 lampP,lampC,glowP[${GLOWS}],glowC[${GLOWS}]; uniform float time,still,lampOn,flash; ${NOISE}
+    fragmentShader: `varying vec3 vP; uniform sampler2D tMirror,tShadow; uniform mat4 mirrorVP,lampVP; uniform vec3 lampP,lampC,glowP[${GLOWS}],glowC[${GLOWS}]; uniform float time,still,lampOn,flash,pour; ${NOISE}
 vec2 rings(vec2 p,float cell){ vec2 g=p/cell,i=floor(g); vec2 n=vec2(0.); for(int a=-1;a<2;a++) for(int b=-1;b<2;b++){ vec2 c=i+vec2(a,b); vec3 k=h3(c); float t=time*(.8+k.z*.5)+k.x*9.,age=fract(t); vec3 m=h3(c+floor(t)*.37); vec2 d=g-c-m.xy; float l=length(d),w=l-age*1.05; n+=d/(l+1e-3)*sin(w*34.)*exp(-w*w*90.)*(1.-age)*(1.-age); } return n; }
 void main(){ vec3 d=normalize(vP-cameraPosition); float far_=length(vP-cameraPosition); float low=vn(vP.xz*vec2(.32,.55)+2.)*.65+vn(vP.xz*1.3)*.35; float pud=smoothstep(.44,.56,low+.05*smoothstep(3.6,2.1,vP.z)*1.5); float grit=vn(vP.xz*26.),grit2=vn(vP.xz*vec2(70.,60.));
  vec3 alb=vec3(.045,.046,.05)*(.6+.8*grit2)*(.7+.6*vn(vP.xz*.8)); float line=smoothstep(.07,.05,abs(vP.z-6.4))*step(.35,vn(vP.xz*vec2(9.,30.)))*step(.4,fract(vP.x*.22)); alb=mix(alb,vec3(.5,.42,.2),line*.8*(1.-pud));
- vec2 rip=(rings(vP.xz,.42)*.9+rings(vP.xz+3.7,.23)*.5)*still; vec2 wob=(vec2(vn(vP.xz*3.+time*.5*still),vn(vP.xz*3.+9.-time*.4*still))-.5);
+ vec2 rip=(rings(vP.xz,.42)*.9+rings(vP.xz+3.7,.23)*.5)*still*min(pour,1.3); vec2 wob=(vec2(vn(vP.xz*3.+time*.5*still),vn(vP.xz*3.+9.-time*.4*still))-.5);
  vec4 q=mirrorVP*vec4(vP,1.); vec2 uv=q.xy/q.w; float k=13./far_; vec2 n=mix((vec2(grit,grit2)-.5)*vec2(.035,.10),wob*.008+rip*vec2(.012,.02),pud)*k; float rough=mix(1.,.06,pud); vec3 m=vec3(0.); float j=h3(gl_FragCoord.xy).x;
  for(int i=0;i<6;i++){ float s=(float(i)+j)/6.-.5; m+=textureLod(tMirror,clamp(uv+n+vec2(s*.012*rough*fract(s*7.),s*.24*rough*k),vec2(.002),vec2(.998)),rough*2.2+.2).rgb; } m/=6.;
  float f=.05+.95*pow(1.-abs(d.y),3.2); vec3 o=m*f*mix(.62,.98,pud);
@@ -221,13 +250,14 @@ void main(){ vec3 d=normalize(vP-cameraPosition); float far_=length(vP-cameraPos
 
   /* ---------- 비 ---------- */
   const RAIN = small ? 900 : 1700, rainGeo = new THREE.InstancedBufferGeometry(); { const p = new THREE.PlaneGeometry(1, 1); rainGeo.index = p.index; rainGeo.attributes.position = p.attributes.position; rainGeo.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: RAIN * 4 }, rnd), 4)); rainGeo.instanceCount = RAIN; }
-  const rain = new THREE.Mesh(rainGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.AdditiveBlending, uniforms: shared, vertexShader: `attribute vec4 seed; uniform float time,lampOn,flash; uniform vec3 lampP; varying vec2 q; varying vec3 l; void main(){ float z=.3+seed.z*seed.z*15.,far_=cameraPosition.z-z; if(far_<1.){ gl_Position=vec4(9.); return; } float f=fract(seed.y-time*(.62+seed.w*.2)); vec3 c=vec3((seed.x-.5)*(16.+far_*.9)+f*.8+1.,mix(${GROUND.toFixed(1)},11.,f),z); q=position.xy; vec3 p=c+vec3(position.x*(.0009*far_+.002)+position.y*.035,position.y*(.42+seed.w*.4),0.); vec3 d=c-lampP; l=vec3(1.,.72,.42)*lampOn*(5.*exp(-length(d)*1.1)+1.2/(1.+dot(d,d)*.6))+vec3(.75,.92,1.)*.9*exp(-length((c-vec3(-2.,-5.8,1.5))*vec3(.4,.6,.7)))+vec3(1.,.65,.35)*.16*exp(-z*.5)+vec3(.05,.07,.12)*(1.+flash*12.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: `varying vec2 q; varying vec3 l; void main(){ gl_FragColor=vec4(l*max(0.,1.-abs(q.x)*2.)*smoothstep(.5,.0,abs(q.y))*.5,0.); }` })); rain.frustumCulled = false; rain.renderOrder = 6; scene.add(rain);
+  const rain = new THREE.Mesh(rainGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.AdditiveBlending, uniforms: shared, vertexShader: `attribute vec4 seed; uniform float time,lampOn,flash,pour,wind; uniform vec3 lampP; varying vec2 q; varying vec3 l; void main(){ float z=.3+seed.z*seed.z*15.,far_=cameraPosition.z-z; if(far_<1.){ gl_Position=vec4(9.); return; } float f=fract(seed.y-time*(.62+seed.w*.2)); float s=.045+wind*.3,L=(.42+seed.w*.4)*(.7+.3*pour); vec3 c=vec3((seed.x-.5)*(18.+far_*.9)+(f-.5)*18.5*s+1.4,mix(${GROUND.toFixed(1)},11.,f),z); q=position.xy; vec3 p=c+vec3(position.x*(.0009*far_+.002)*(.5+.5*pour)+position.y*L*s,position.y*L,0.); vec3 d=c-lampP; l=vec3(1.,.72,.42)*lampOn*(5.*exp(-length(d)*1.1)+1.2/(1.+dot(d,d)*.6))+vec3(.75,.92,1.)*.9*exp(-length((c-vec3(-2.,-5.8,1.5))*vec3(.4,.6,.7)))+vec3(1.,.65,.35)*.16*exp(-z*.5)+vec3(.05,.07,.12)*(1.+flash*12.); l*=.4+.6*pour; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: `varying vec2 q; varying vec3 l; void main(){ gl_FragColor=vec4(l*max(0.,1.-abs(q.x)*2.)*smoothstep(.5,.0,abs(q.y))*.5,0.); }` })); rain.frustumCulled = false; rain.renderOrder = 6; scene.add(rain);
 
   /* ---------- 하늘, 안개, 빛기둥 ---------- */
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-  const air = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, t: { value: rt.texture }, tDepth: { value: rt.depthTexture }, inv: { value: view.inv }, eye: { value: camera.position }, shop: { value: 1 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform sampler2D t,tDepth; uniform mat4 inv; uniform vec3 eye,lampP,lampC; uniform float time,still,lampOn,flash,shop; ${NOISE}${SCATTER}
+  const air = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...shared, t: { value: rt.texture }, tDepth: { value: rt.depthTexture }, inv: { value: view.inv }, eye: { value: camera.position }, shop: { value: 1 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform sampler2D t,tDepth; uniform mat4 inv; uniform vec3 eye,lampP,lampC; uniform vec3 moon; uniform float time,still,lampOn,flash,shop,clear; ${NOISE}${SCATTER}
 void main(){ vec4 b=texture2D(t,vUv); vec3 c=min(b.rgb,vec3(30.)); float z=texture2D(tDepth,vUv).x; vec4 f=inv*vec4(vUv*2.-1.,1.,1.),g=inv*vec4(vec3(vUv,z)*2.-1.,1.); vec3 d=normalize(f.xyz/f.w-eye); float len=z>.99999?150.:distance(g.xyz/g.w,eye);
  vec2 s=d.xy/max(.2,-d.z); float cloud=vn(s*vec2(5.,9.)+time*.012*still)*.5+vn(s*vec2(11.,20.)-time*.02*still)*.3+vn(s*vec2(26.,44.))*.2; vec3 sky=mix(vec3(.088,.054,.046),vec3(.011,.019,.042),smoothstep(-.05,.42,d.y))*(.55+.95*cloud); sky+=flash*vec3(.5,.62,1.)*(.25+cloud*cloud*1.6);
+ if(clear>.001){ vec3 night=mix(vec3(.075,.05,.085),vec3(.007,.013,.042),smoothstep(-.02,.5,d.y)); vec2 g2=s*38.; vec3 k=h3(floor(g2)); float big=fract(k.x*31.); big*=big; float tw=step(.86,k.x)*(.15+.85*big)*smoothstep(.07+.08*big,.0,length(fract(g2)-.2-.6*k.yz))*(.65+.35*sin(time*(1.+k.y*3.)+k.z*40.)); night+=vec3(.75,.85,1.)*tw*1.6*smoothstep(.02,.2,d.y); float m=dot(d,moon); night+=vec3(1.,.93,.78)*(smoothstep(.99938,.99950,m)*(1.35+.7*vn(d.xy*120.))+.10*pow(max(m,0.),260.)); night+=night*cloud*cloud*.8; sky=mix(sky,night,clear); }
  float a=clamp(b.a,0.,1.),haze=z>.99999?0.:1.-exp(-max(0.,len-eye.z-2.)*.017); c=c*(1.-haze)+(sky*1.05+vec3(.01,.01,.014))*haze*a+sky*(1.-a);
  c+=lampC*lampOn*scatter(eye,d,len,lampP)*.055+vec3(.7,.95,1.)*shop*scatter(eye,d,len,vec3(-2.,-5.6,1.2))*.013+vec3(1.,.8,.6)*scatter(eye,d,len,vec3(5.6,-6.2,1.6))*.007;
  gl_FragColor=vec4(c,1.); }` });
@@ -237,11 +267,13 @@ void main(){ vec4 b=texture2D(t,vUv); vec3 c=min(b.rgb,vec3(30.)); float z=textu
   const tmp = new THREE.Vector3(), target = V(0, 0, 0); let turn = 0, frame = 0, lampLevel = 0, flash = -9;
   const state = { lamp: true, lights, signs: true, rest: 1, approach: 0 }; // approach: 부엌 창에 다가간 정도. rest: 불을 꺼도 남는 빛 (촛불, 빛나는 식물)
   return {
-    state, scene,
+    state, scene, stray, shared,
+    // 부엌 고양이가 자리를 비우거나 돌아올 때 그림자까지 다시 담는다
+    seat(home) { resident.cat = home; const r = rooms.get('kitchen'); r.update(clock.value, lights.kitchen.level, 0, state.rest); r.shade(); },
     async prepare() { bake(); for (const r of order) { r.shade(); await breathe(); } const back = renderer.getRenderTarget(); renderer.setRenderTarget(rt); const job = renderer.compileAsync(scene, camera); renderer.setRenderTarget(back); await job; },
     strike(time) { flash = time; },
     render(dt, time, lookAt) {
-      const ease = k => 1 - Math.exp(-dt * k); shared.still.value = calm.on ? 0 : 1; rain.visible = !calm.on;
+      const ease = k => 1 - Math.exp(-dt * k); shared.still.value = calm.on ? 0 : 1; const wet = !calm.on && weather.pour.value > .03; rain.visible = wet; rainGeo.instanceCount = Math.round(RAIN * Math.min(1, weather.pour.value)); stray.update(dt, time);
       lampLevel += ((state.lamp ? 1 : 0) - lampLevel) * ease(9); const hum = calm.on ? 1 : 1 - .5 * Math.max(0, Math.sin(time * 41) * Math.sin(time * 1.3) - .93) * 10; shared.lampOn.value = lampLevel * hum * (1 - state.approach * .55); bulb.material.color.set('#ffc88a').multiplyScalar(.05 + 15 * lampLevel * hum);
       const t = time - flash; shared.flash.value = t >= 0 && t < 2 && !calm.on ? Math.exp(-t * 7) + .7 * Math.exp(-Math.abs(t - .32) * 9) * (t > .12 ? 1 : 0) : 0;
       let g = 0; for (const w of WINDOWS) {
@@ -256,7 +288,7 @@ void main(){ vec4 b=texture2D(t,vUv); vec3 c=min(b.rgb,vec3(30.)); float z=textu
       if (!(frame++ % 2) || calm.on) {
         mirrorCam.position.set(camera.position.x, 2 * GROUND - camera.position.y, camera.position.z); tmp.set(lookAt.x, 2 * GROUND - lookAt.y, lookAt.z); mirrorCam.up.set(0, -1, 0); mirrorCam.lookAt(tmp); mirrorCam.projectionMatrix.copy(camera.projectionMatrix); mirrorCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse); mirrorCam.updateMatrixWorld();
         mirrorVP.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
-        for (const r of order) r.group.visible = false; glass.visible = rain.visible = false; renderer.setRenderTarget(rtMirror); renderer.clear(); renderer.render(scene, mirrorCam); for (const r of order) r.group.visible = true; glass.visible = true; rain.visible = !calm.on;
+        for (const r of order) r.group.visible = false; glass.visible = rain.visible = false; renderer.setRenderTarget(rtMirror); renderer.clear(); renderer.render(scene, mirrorCam); for (const r of order) r.group.visible = true; glass.visible = true; rain.visible = wet;
       }
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); pass(air, rtImage);
     },

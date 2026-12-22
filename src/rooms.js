@@ -42,9 +42,10 @@ const sofa = (b, x, z, w, color) => { b.box(x, FLOOR + .22, z, w, .3, .75, color
 const frame = (b, x, y, z, w, h, color, o) => { b.box(x, y, z, w + .06, h + .06, .03, '#2c1d14', { r: .4 }); b.plane(x, y, z + .018, w, h, color, o); };
 const curtain = (b, x, w, color, z = -.42, pattern = 0) => { const g = new THREE.PlaneGeometry(w, 2.1, Math.ceil(w * 60), 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 42 + Math.sin(p.getX(i) * 9) * 2) * .035); g.computeVertexNormals(); b.at(g, x, -.12, z, color, { r: .95, p: pattern }); };
 
+export const resident = { cat: true }; // 부엌 창가에 고양이가 있는지
 // lamp, fill: [x, y, z, 색, 세기]. live가 돌려주는 함수는 매 장면마다 불린다.
 const ROOMS = {
-  kitchen: { bounce: ['#ffae6b', .34], glow: '#ff9d4a', lamp: [-.02, .5, -1.09, '#ffbd78', 6.4], fill: [-.02, -.35, -1.2, '#4b86ff', .25], build(b) {
+  kitchen: { bounce: ['#ffae6b', .34], glow: '#ff9d4a', lamp: [-.02, .5, -1.09, '#ffbd78', 6.4], fill: [-.02, -.35, -1.2, '#4b86ff', .25], build(b, live) {
     const D = -1.95; b.root.makeTranslation(0, -.12, 0); b.hw = 2.1; b.deep = 1.65; b.top = 1.5; b.low = -1.6;
     b.plane(0, 1.05, D, 4.4, 1.5, '#d9a47e', { r: .9 }); b.plane(0, -.3, D + .01, 4.4, 1.2, '#4b9a74', { p: 3, r: .2 }); for (const s of [-1, 1]) b.plane(s * 2.1, 0, -1.1, 1.75, 3.4, '#d9a47e', { ry: -s * Math.PI / 2, r: .9 });
     b.plane(0, 1.6, -1.1, 4.4, 1.75, '#d9a47e', { rx: Math.PI / 2 }); b.plane(0, -1.6, -1.1, 4.4, 1.75, '#7a4526', { rx: -Math.PI / 2, p: 1 });
@@ -57,7 +58,7 @@ const ROOMS = {
     b.at(new THREE.TorusGeometry(.125, .014, 6, 24), .93, .82, D + .04, '#9c2a20'); b.plane(.93, .82, D + .035, .2, .2, '#e9dfca'); for (const [x, r] of [[-.62, .07], [-.44, .1], [1.12, .12]]) b.cyl(x, -.1, D + .075, r, r, .03, '#26282e', { rx: Math.PI / 2, r: .4 });
     b.lathe([[.02, .07], [.06, .04], [.13, .012], [.2, -.07], [.12, 0]], -.02, .7, -1.09, '#0f4a42', { r: .3 }); b.ball(-.02, .65, -1.09, .04, .04, .04, '#ffd9a0', { e: 14 }); b.cyl(-.02, 1.1, -1.09, .006, .006, .8, '#1b1714');
     curtain(b, -.8, .5, '#a5573a', -.27);
-    b.ball(.56, -.34, -.33, .11, .13, .11, '#17110f'); b.ball(.56, -.2, -.36, .08, .11, .08, '#17110f'); b.ball(.55, -.05, -.4, .075, .065, .072, '#17110f'); for (const s of [-1, 1]) b.at(new THREE.ConeGeometry(.03, .07, 5), .55 + s * .042, .02, -.4, '#17110f'); b.limb([.62, -.4, -.24], [.8, -.42, -.27], .022, .02, '#17110f');
+    live(b => { b.ball(.56, -.34, -.33, .11, .13, .11, '#17110f'); b.ball(.56, -.2, -.36, .08, .11, .08, '#17110f'); b.ball(.55, -.05, -.4, .075, .065, .072, '#17110f'); for (const s of [-1, 1]) b.at(new THREE.ConeGeometry(.03, .07, 5), .55 + s * .042, .02, -.4, '#17110f'); b.limb([.62, -.4, -.24], [.8, -.42, -.27], .022, .02, '#17110f'); }, m => { m.visible = resident.cat; });
   } },
   desk: { lift: 0.42, bounce: ['#ffb27a', .13], glow: '#ff9a48', lamp: [-.42, -.02, -.95, '#ffb062', 2.6], fill: [.5, -.15, -.85, '#6fa8ff', .22], build(b, live, rnd) {
     shell(b, { wall: '#5b6a63', back: '#7a6a55', floor: '#5a3820' });
