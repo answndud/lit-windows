@@ -16,9 +16,8 @@
 </head>
 <body>
 <canvas id="view" aria-label="비 오는 밤, 창문마다 불이 켜진 벽돌 빌라"></canvas>
-<div class="wait" aria-hidden="true"></div>
 <div id="marks" aria-hidden="true"></div>
-<section id="start" aria-label="시작" hidden>
+<section id="start" aria-label="시작">
   <h1>불 켜진 창문들</h1>
   <p>비 오는 밤, 창문 안을 들여다보세요</p>
   <button id="with-sound" type="button">빗소리 켜기</button>
@@ -48,6 +47,7 @@
   box.lastElementChild.addEventListener('click', function () { location.reload(); });
   addEventListener('error', function (e) { if (e.target === window) failed(e.message); else if (e.target.tagName === 'SCRIPT') failed(''); }, true);
   addEventListener('unhandledrejection', function (e) { failed(String(e.reason && e.reason.message)); });
+  if (location.hash) document.getElementById('start').hidden = true; // 방으로 바로 들어가는 주소
   window.trouble = trouble; window.settled = function () { clearTimeout(slow); box.hidden = true; document.body.classList.remove('trouble'); };
 })();
 </script>

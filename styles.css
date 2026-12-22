@@ -3,7 +3,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #05070d;
+  background: #0a0d18 linear-gradient(#0a0f1d, #120f16 55%, #090a10);
   color: #f3e6d0;
   font:
     15px 'Apple SD Gothic Neo',
@@ -19,37 +19,11 @@ canvas {
   display: block;
   touch-action: none;
   opacity: 0;
-  transition: opacity 1.4s;
+  transition: opacity 2.6s ease-out;
   -webkit-tap-highlight-color: transparent;
 }
 canvas.ready {
   opacity: 1;
-}
-.wait {
-  position: fixed;
-  left: 50%;
-  top: 40%;
-  width: min(26vw, 150px);
-  aspect-ratio: 1.46;
-  transform: translate(-50%, -50%);
-  background:
-    linear-gradient(90deg, transparent 48.5%, #05070d 48.5% 51.5%, transparent 51.5%), radial-gradient(circle at 50% 30%, #ffc77a, #7a3a1c);
-  box-shadow: 0 0 80px #ff9d3c40;
-  animation: glow 1.8s ease-in-out infinite alternate;
-  transition: opacity 0.8s;
-  pointer-events: none;
-}
-canvas.ready ~ .wait {
-  opacity: 0;
-  animation: none;
-}
-@keyframes glow {
-  from {
-    opacity: 0.35;
-  }
-  to {
-    opacity: 0.8;
-  }
 }
 /* 단추는 작은 창문이다: 평소에는 불 꺼진 유리, 가리키거나 고르면 불이 들어온다 */
 button {
@@ -100,6 +74,21 @@ button:focus-visible {
   transition: opacity 0.6s;
   animation: rise 1.2s 0.5s both;
 }
+#start::before {
+  content: '';
+  position: absolute;
+  inset: -70px -10% -90px;
+  z-index: -1;
+  background: radial-gradient(closest-side, #05070dcc 30%, #05070d00);
+}
+@media (min-aspect-ratio: 1/1) {
+  #start {
+    left: 54%;
+    right: 3%;
+    bottom: 50%;
+    transform: translateY(50%);
+  }
+}
 #start h1 {
   flex: 0 0 100%;
   margin: 0;
@@ -130,6 +119,12 @@ button:focus-visible {
   min-height: 52px;
   padding: 0 24px;
   font-size: 16px;
+  transition: opacity 1.2s 0.6s;
+}
+/* 제목은 바로 보이고, 단추는 건물이 나타난 뒤에 보인다 */
+canvas:not(.ready) ~ #start button {
+  visibility: hidden;
+  opacity: 0;
 }
 #with-sound {
   border-color: #ffd798;
@@ -394,10 +389,6 @@ nav {
 }
 #sorry p {
   margin: 0 0 14px;
-}
-.trouble .wait {
-  animation: none;
-  opacity: 0.18;
 }
 .trouble canvas.ready {
   opacity: 0.15;

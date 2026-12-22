@@ -4,7 +4,8 @@ import { check } from '../lib.js';
 await check(async ({ open, ok }) => {
   const page = await open({ width: 375, height: 560 });
   ok('제목', await page.isVisible('h1'));
-  ok('시작 때 부엌만 켜짐', (await page.lit()) === 1);
+  ok('처음부터 건물에 불이 켜져 있음', (await page.lit()) === 10);
+  ok('노란 네모가 없음', (await page.locator('.wait').count()) === 0);
   await page.click('#silent');
   await page.phase('overview');
   ok('불이 켜지고 전경 도착', (await page.lit()) === 10);

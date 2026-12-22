@@ -87,9 +87,9 @@ function frameUp(time) {
     far.p.y += k * Math.sin(t * 0.61) * 0.5;
     far.p.z *= 1 - zoom;
   } // 틀어 두는 동안 천천히 둘러본다
-  const s = Math.max(9.5, 2.1 / (TAN * a));
-  start.p.set(look.x * 0.5, -1.2 - look.y * 0.3, s);
-  start.t.set(0, -0.13 * s, 0);
+  // 시작 화면: 전경보다 한 걸음 가까이에서 건물 전체를 본다. 제목 자리는 가로 화면이면 오른쪽, 세로 화면이면 아래에 비워 둔다
+  start.p.set(far.p.x + (tall ? 0 : 2), far.p.y - 0.4, far.p.z * 0.92);
+  start.t.set(far.t.x + (tall ? 0 : 4.6), far.t.y - (tall ? 3 : 0.2), 0);
 }
 const NEARBY = 1.9; // 가까운 장면을 겹치기 시작하는 거리 (방 앞에 섰을 때의 몇 배)
 let returning = false;
@@ -247,7 +247,7 @@ function mark(dt) {
 }
 const PHRASE = [659, 784, 880, 784, 659, 587, 523];
 let sensor = 0,
-  timers = [];
+  RESTING = ['stairs', 'birthday']; // 처음에 꺼 두는 창문
 function light(id, on, quiet) {
   lights[id].on = on;
   if (!WINDOWS.find(w => w.id === id).enter) buttons.get(id).setAttribute('aria-pressed', on);
@@ -420,14 +420,11 @@ function runStory(dt) {
 
 /* ---------- 시작 ---------- */
 for (const w of WINDOWS) {
-  const on = w.id === 'kitchen';
+  const on = !RESTING.includes(w.id);
   lights[w.id].on = on;
   lights[w.id].level = on ? 1 : 0;
   if (!w.enter) buttons.get(w.id).setAttribute('aria-pressed', on);
 }
-city.state.lamp = city.state.signs = false;
-city.state.rest = 0;
-const RESTING = ['stairs', 'birthday']; // 처음에 꺼 두는 창문
 function begin(withSound) {
   sound.set(withSound);
   $('start').classList.add('gone');
@@ -436,33 +433,9 @@ function begin(withSound) {
   label();
   phase = 'waking';
   wake();
-  const order = WINDOWS.filter(w => w.id !== 'kitchen' && !RESTING.includes(w.id)).sort(
-    (a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y),
-  );
-  timers = order.map((w, i) =>
-    setTimeout(
-      () => {
-        light(w.id, true, true);
-        sound.tick(true);
-      },
-      1500 + 4600 * (i / order.length) ** 0.85,
-    ),
-  );
-  timers.push(
-    setTimeout(() => {
-      city.state.lamp = true;
-      sound.tone(100, { type: 'sawtooth', gain: 0.012, attack: 0.02, decay: 0.5 });
-    }, 3000),
-    setTimeout(() => {
-      city.state.signs = true;
-    }, 5200),
-  );
 }
 function settle() {
   // 전경으로 바로 넘어간다
-  timers.forEach(clearTimeout);
-  for (const w of WINDOWS) if (!RESTING.includes(w.id) && !lights[w.id].on) light(w.id, true, true);
-  city.state.lamp = city.state.signs = true;
   if (phase === 'start') intro = 1;
   phase = 'overview';
   $('start').hidden = true;
@@ -763,7 +736,7 @@ function wake() {
 function frame(now) {
   requestAnimationFrame(frame);
   if (stay.on && now - last < 30) return; // 오래 틀어 둘 때는 1초에 30장만 그려 기기를 식힌다
-  if (!stay.on && phase !== 'start' && phase !== 'moving' && phase !== 'loading') tune(now - last);
+  if (!stay.on && phase !== 'moving' && phase !== 'loading') tune(now - last);
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   clock.value += dt;
@@ -773,7 +746,7 @@ function frame(now) {
   look.y += (look.ty - look.y) * ease(3);
   near += (nearTo - near) * ease(3);
   if (phase !== 'start' && intro < 1) {
-    intro = Math.min(1, intro + dt / (phase === 'waking' ? 7.6 : 1.6));
+    intro = Math.min(1, intro + dt / (phase === 'waking' ? 3.4 : 1.6));
     if (intro === 1 && phase === 'waking') settle();
   }
   const moving = phase === 'moving' && closeup?.room;
@@ -788,7 +761,6 @@ function frame(now) {
   }
   placeCamera(time);
   mark(dt);
-  city.state.rest = Math.min(1, Math.max(0, intro * 2 - 0.6));
   if (inside) closeup.render(dt, time);
   else city.render(dt, time, target);
   present();
