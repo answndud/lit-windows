@@ -75,7 +75,7 @@ export async function check(body) {
       }, id);
       return page.at(...w);
     };
-    page.catAt = async () => page.at(...(await page.evaluate("(({ x, y, z }) => [x, y + .3, z])(app.city.stray.root.position)")));
+    page.catAt = async () => page.at(...(await page.evaluate('(({ x, y, z }) => [x, y + .3, z])(app.city.stray.root.position)')));
     // 시작 단추를 누르고 전경으로 바로 간다
     page.begin = async (button = '#silent') => {
       await page.click(button);

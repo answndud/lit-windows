@@ -16,7 +16,10 @@ await check(async ({ open, ok }) => {
   ok('절반이면 여섯 창', (await page.lit()) === 6);
   await page.wait("document.body.classList.contains('quiet')");
   await page.waitForTimeout(1500);
-  ok('단추와 표시 감춤', await page.evaluate("getComputedStyle(document.querySelector('nav')).opacity < .1 && !document.querySelector('.mark.shown')"));
+  ok(
+    '단추와 표시 감춤',
+    await page.evaluate("getComputedStyle(document.querySelector('nav')).opacity < .1 && !document.querySelector('.mark.shown')"),
+  );
   await page.mouse.move(100, 200);
   await page.mouse.move(120, 220);
   ok('손대면 나타남', !(await page.evaluate("document.body.classList.contains('quiet')")));

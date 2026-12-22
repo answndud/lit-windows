@@ -19,7 +19,10 @@ await check(async ({ open, ok }) => {
   await page.click(`${row(1)} button`);
   await page.locator(`${row(4)} input`).fill('80');
   await page.waitForTimeout(1500);
-  ok('비와 바람 더하기', ['rain-1.mp3', 'rain-2.mp3', 'wind-1.mp3', 'wind-2.mp3'].every(f => got.includes(f)));
+  ok(
+    '비와 바람 더하기',
+    ['rain-1.mp3', 'rain-2.mp3', 'wind-1.mp3', 'wind-2.mp3'].every(f => got.includes(f)),
+  );
   const pressed = await page.$$eval('.layer:not([hidden]) button', list => list.map(b => b.getAttribute('aria-pressed')).join());
   ok(`켜진 표시 ${pressed}`, pressed === 'true,true,false,true');
   await page.focus(`${row(4)} input`);

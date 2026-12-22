@@ -30,9 +30,7 @@ await check(async ({ open, ok }) => {
       b.focus();
       const r = b.getBoundingClientRect();
       return (
-        r.left < 0 ||
-        r.right > innerWidth ||
-        nav.some(n => r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top)
+        r.left < 0 || r.right > innerWidth || nav.some(n => r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top)
       );
     }).length;
   });
